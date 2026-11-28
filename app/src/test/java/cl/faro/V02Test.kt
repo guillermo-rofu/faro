@@ -18,14 +18,14 @@ import cl.faro.purchase.ForecastInput
 import cl.faro.purchase.MileageCheck
 import cl.faro.vehicle.RangeProfileFactory
 import cl.faro.vehicle.VinDecoder
-import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.net.InetSocketAddress
+import java.net.InetAddress
+import java.net.ServerSocket
 
 class V02Test {
 
@@ -89,35 +89,69 @@ class V02Test {
         assertEquals(PriceSource.AI, f.lines.first { it.key == "spark_plugs" }.source)
     }
 
-    @Test fun cloudClientTalksToBackend() {
-        var lastBody = ""
-        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
-        server.createContext("/functions/v1/") { ex ->
-            lastBody = ex.requestBody.bufferedReader().readText()
-            val auth = ex.requestHeaders.getFirst("Authorization")
-            val reply = when {
-                auth != "Bearer anon" -> "{}"
-                ex.requestURI.path.endsWith("estimate-price") ->
-                    """{"prices":[{"key":"alternator","minClp":180000,"maxClp":390000,"source":"ai","confidence":"media","notes":"","sources":["https://a.cl"],"cached":false}],"llmModel":"gemini-2.5-flash"}"""
-                else ->
-                    """{"maintenance":[{"key":"spark_plugs","name":"Bujías","probability":0.9,"minClp":40000,"maxClp":90000,"reason":"x"}],"knownIssues":[],"timingDrive":"belt","notes":"","sources":[],"source":"ai","cached":true}"""
+    /** Servidor HTTP mínimo con sockets (las librerías de Android no incluyen com.sun.net.httpserver). */
+    private fun serveOnce(server: ServerSocket, handler: (path: String, auth: String?, body: String) -> String) {
+        server.accept().use { s ->
+            val inp = s.getInputStream()
+            val head = StringBuilder()
+            while (!head.endsWith("\r\n\r\n")) {
+                val c = inp.read()
+                if (c < 0) break
+                head.append(c.toChar())
             }
-            val bytes = reply.toByteArray()
-            ex.sendResponseHeaders(200, bytes.size.toLong())
-            ex.responseBody.use { it.write(bytes) }
+            val lines = head.split("\r\n")
+            val path = lines.first().split(" ").getOrElse(1) { "/" }
+            val headers = lines.drop(1).mapNotNull { l ->
+                val i = l.indexOf(':')
+                if (i > 0) l.substring(0, i).trim().lowercase() to l.substring(i + 1).trim() else null
+            }.toMap()
+            val len = headers["content-length"]?.toIntOrNull() ?: 0
+            val buf = ByteArray(len)
+            var off = 0
+            while (off < len) {
+                val n = inp.read(buf, off, len - off)
+                if (n < 0) break
+                off += n
+            }
+            val reply = handler(path, headers["authorization"], String(buf, 0, off, Charsets.UTF_8)).toByteArray(Charsets.UTF_8)
+            val out = s.getOutputStream()
+            out.write("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: ${reply.size}\r\nConnection: close\r\n\r\n".toByteArray(Charsets.US_ASCII))
+            out.write(reply)
+            out.flush()
         }
-        server.start()
+    }
+
+    @Test fun cloudClientTalksToBackend() {
+        val bodies = mutableListOf<String>()
+        val server = ServerSocket(0, 10, InetAddress.getByName("127.0.0.1"))
+        val worker = Thread {
+            repeat(2) {
+                serveOnce(server) { path, auth, body ->
+                    synchronized(bodies) { bodies += body }
+                    when {
+                        auth != "Bearer anon" -> "{}"
+                        path.endsWith("estimate-price") ->
+                            """{"prices":[{"key":"alternator","minClp":180000,"maxClp":390000,"source":"ai","confidence":"media","notes":"","sources":["https://a.cl"],"cached":false}],"llmModel":"gemini-2.5-flash"}"""
+                        else ->
+                            """{"maintenance":[{"key":"spark_plugs","name":"Bujías","probability":0.9,"minClp":40000,"maxClp":90000,"reason":"x"}],"knownIssues":[],"timingDrive":"belt","notes":"","sources":[],"source":"ai","cached":true}"""
+                    }
+                }
+            }
+        }
+        worker.start()
         try {
-            val client = CloudClient("http://127.0.0.1:${server.address.port}", "anon")
+            val client = CloudClient("http://127.0.0.1:${server.localPort}", "anon")
             val prices = client.estimatePrices(profile, listOf("alternator"), 2026)
             assertEquals(PriceSource.AI, prices["alternator"]!!.source)
-            assertTrue(lastBody.contains("\"make\":\"Hyundai\"") && lastBody.contains("refMin"))
+            val first = synchronized(bodies) { bodies.first() }
+            assertTrue(first.contains("\"make\":\"Hyundai\"") && first.contains("refMin"))
             val fc = client.forecast(profile, 118_000, 7_500, false)
             assertNotNull(fc)
             assertEquals("belt", fc!!.timingDrive)
             assertFalse(CloudClient("http://evil.example", "anon").enabled)
         } finally {
-            server.stop(0)
+            worker.join(5_000)
+            server.close()
         }
         assertEquals(64, CloudClient.vinHash("KMHCT41BAEU123456").length)
     }
