@@ -1,0 +1,225 @@
+package cl.faro.obd
+
+import kotlinx.coroutines.delay
+import kotlin.math.exp
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+import kotlin.random.Random
+
+/**
+ * Simula un ELM327 conectado a un auto (Hyundai Accent 1.6, 2014) para probar la app sin hardware.
+ * El tiempo corre [timeScale] veces más rápido para ver el calentamiento y un ciclo de manejo en pocos minutos.
+ */
+class SimulatedTransport(
+    val scenario: Scenario,
+    private val timeScale: Double = 6.0,
+    private val clock: () -> Long = { System.currentTimeMillis() },
+    private val latencyMs: Long = 15,
+    seed: Int = 7,
+) : ObdTransport {
+
+    enum class Scenario(val label: String, val description: String) {
+        HEALTHY("Auto sano", "Todos los parámetros dentro de rango."),
+        VACUUM_LEAK("Toma de aire", "Mezcla pobre en ralentí que mejora con carga. Código P0171."),
+        THERMOSTAT_OPEN("Termostato pegado abierto", "El motor nunca llega a temperatura. Código pendiente P0128."),
+        WEAK_ALTERNATOR("Alternador débil", "Voltaje de carga bajo, sin check engine."),
+        CATALYST("Catalizador agotado", "Sonda trasera copia a la delantera. Código P0420."),
+        MISFIRE("Falla de encendido", "Ralentí inestable en el cilindro 2. Código P0302."),
+    }
+
+    override val description = "Simulador · ${scenario.label}"
+    override val isSimulated = true
+
+    private val rnd = Random(seed)
+    private var startMs = 0L
+    private val supported = setOf(
+        0x01, 0x04, 0x05, 0x06, 0x07, 0x0B, 0x0C, 0x0D, 0x0E, 0x0F, 0x10, 0x11,
+        0x14, 0x15, 0x1F, 0x21, 0x2F, 0x31, 0x33, 0x42, 0x46,
+    )
+    private val vin = "KMHCT41BAEU123456"
+    private val displacement = 1.6
+    private val ambient = 18.0
+    private var lastUpstream = 0.45
+
+    override suspend fun connect() {
+        startMs = clock()
+        delay(latencyMs * 10)
+    }
+
+    override fun close() {}
+
+    override suspend fun send(command: String, timeoutMs: Long): String {
+        if (latencyMs > 0) delay(latencyMs)
+        val cmd = command.trim().uppercase().replace(" ", "")
+        return when {
+            cmd == "ATZ" -> "ELM327 v1.5\r\r"
+            cmd == "ATDP" -> "ISO 15765-4 (CAN 11/500)\r\r"
+            cmd == "ATDPN" -> "A6\r\r"
+            cmd == "ATRV" -> "%.1fV\r\r".format(java.util.Locale.US, state().voltage)
+            cmd.startsWith("AT") -> "OK\r\r"
+            cmd == "0902" -> vinResponse()
+            cmd == "03" -> dtcResponse(0x43, storedDtcs())
+            cmd == "07" -> dtcResponse(0x47, pendingDtcs())
+            cmd.length == 4 && cmd.startsWith("01") -> mode01(cmd.substring(2).toInt(16))
+            else -> "?\r\r"
+        }
+    }
+
+    // ---------- Modelo físico simplificado ----------
+
+    private data class EngineState(
+        val simT: Double, val rpm: Double, val speed: Double, val load: Double, val throttle: Double,
+        val coolant: Double, val map: Double, val maf: Double, val stft: Double, val ltft: Double,
+        val timing: Double, val iat: Double, val voltage: Double, val o2up: Double, val o2down: Double,
+    )
+
+    private fun noise(amp: Double) = (rnd.nextDouble() * 2 - 1) * amp
+
+    private fun state(): EngineState {
+        val simT = (clock() - startMs) / 1000.0 * timeScale
+        // Ciclo: 120 s de ralentí en frío y luego bucles de 240 s (ralentí, aceleración, crucero, frenado, ralentí)
+        val phaseT = if (simT < 120) -1.0 else (simT - 120) % 240
+        val speed: Double
+        val throttle: Double
+        when {
+            phaseT < 0 || phaseT < 60 -> { speed = 0.0; throttle = 0.0 }
+            phaseT < 90 -> { speed = (phaseT - 60) / 30 * 80; throttle = 45.0 }
+            phaseT < 180 -> { speed = 80 + noise(4.0); throttle = 18 + noise(3.0) }
+            phaseT < 210 -> { speed = 80 - (phaseT - 180) / 30 * 80; throttle = 0.0 }
+            else -> { speed = 0.0; throttle = 0.0 }
+        }
+        val idle = speed < 2
+        val accel = phaseT in 60.0..90.0
+
+        val thermostatTarget = if (scenario == Scenario.THERMOSTAT_OPEN) 66.0 - speed * 0.06 else 89.0
+        val coolant = thermostatTarget - (thermostatTarget - ambient) * exp(-simT / 260) + noise(0.4)
+        val warm = coolant > 60
+
+        val idleRpm = when (scenario) {
+            Scenario.VACUUM_LEAK -> 880.0
+            else -> if (coolant < 50) 1050.0 else 760.0
+        }
+        var rpm = if (idle) idleRpm + noise(15.0) else 900 + speed * 26 + (if (accel) 600 else 0) + noise(30.0)
+        if (scenario == Scenario.MISFIRE && idle) rpm += noise(70.0) - if (rnd.nextDouble() < 0.25) 90 else 0
+        val load = when {
+            idle -> 22 + noise(2.0)
+            accel -> 78 + noise(5.0)
+            else -> 42 + noise(4.0)
+        }
+        val map = when {
+            idle -> (if (scenario == Scenario.VACUUM_LEAK) 39.0 else 31.0) + noise(1.5)
+            accel -> 88 + noise(3.0)
+            else -> 52 + noise(3.0)
+        }
+        val maf = max(0.8, displacement * (rpm / 120.0) * 1.18 * (load / 100.0) * 0.95 + noise(0.15))
+
+        var stft = noise(3.0)
+        var ltft = 2.0 + noise(0.5)
+        if (scenario == Scenario.VACUUM_LEAK && warm) {
+            if (idle) { stft = 6 + noise(3.0); ltft = 13 + noise(0.6) } else { stft = 1 + noise(3.0); ltft = 4 + noise(0.6) }
+        }
+        if (!warm) stft = 0.0
+
+        val timing = if (idle) 10 + noise(2.0) else 26 - (load - 40) * 0.2 + noise(2.0)
+        val iat = ambient + (if (idle) 12.0 else 5.0) + noise(0.8)
+
+        val voltage = when (scenario) {
+            Scenario.WEAK_ALTERNATOR -> 12.75 - min(simT, 900.0) / 900 * 0.35 + noise(0.05)
+            else -> 14.15 + noise(0.05)
+        }
+
+        // Sonda delantera: oscila rica/pobre en lazo cerrado
+        val o2up = if (!warm) 0.45 + noise(0.05) else {
+            lastUpstream = if (lastUpstream > 0.45) 0.12 + rnd.nextDouble() * 0.15 else 0.68 + rnd.nextDouble() * 0.17
+            lastUpstream
+        }
+        val o2down = if (scenario == Scenario.CATALYST && warm) 0.45 + (o2up - 0.45) * 0.85 + noise(0.03)
+        else 0.66 + noise(0.02)
+
+        return EngineState(simT, rpm, speed, load, throttle, coolant, map, maf, stft, ltft, timing, iat, voltage, o2up, o2down)
+    }
+
+    private fun storedDtcs(): List<String> = when (scenario) {
+        Scenario.VACUUM_LEAK -> listOf("P0171")
+        Scenario.CATALYST -> listOf("P0420")
+        Scenario.MISFIRE -> listOf("P0302")
+        else -> emptyList()
+    }
+
+    private fun pendingDtcs(): List<String> = when (scenario) {
+        Scenario.THERMOSTAT_OPEN -> listOf("P0128")
+        Scenario.MISFIRE -> listOf("P0300")
+        else -> emptyList()
+    }
+
+    // ---------- Codificación de respuestas ----------
+
+    private fun hex(vararg bytes: Int) = bytes.joinToString(" ") { "%02X".format(it and 0xFF) }
+
+    private fun clamp8(v: Double) = v.roundToInt().coerceIn(0, 255)
+
+    private fun mode01(pid: Int): String {
+        if (pid % 0x20 == 0) return supportMask(pid)
+        if (pid !in supported) return "NO DATA\r\r"
+        val s = state()
+        val data: IntArray = when (pid) {
+            0x01 -> {
+                val mil = storedDtcs().isNotEmpty()
+                intArrayOf((if (mil) 0x80 else 0) or storedDtcs().size, 0x07, 0xE5, 0x00)
+            }
+            0x04 -> intArrayOf(clamp8(s.load * 255 / 100))
+            0x05 -> intArrayOf(clamp8(s.coolant + 40))
+            0x06 -> intArrayOf(clamp8(s.stft * 128 / 100 + 128))
+            0x07 -> intArrayOf(clamp8(s.ltft * 128 / 100 + 128))
+            0x0B -> intArrayOf(clamp8(s.map))
+            0x0C -> { val v = (s.rpm * 4).roundToInt().coerceIn(0, 65535); intArrayOf(v shr 8, v and 0xFF) }
+            0x0D -> intArrayOf(clamp8(s.speed))
+            0x0E -> intArrayOf(clamp8((s.timing + 64) * 2))
+            0x0F -> intArrayOf(clamp8(s.iat + 40))
+            0x10 -> { val v = (s.maf * 100).roundToInt().coerceIn(0, 65535); intArrayOf(v shr 8, v and 0xFF) }
+            0x11 -> intArrayOf(clamp8(s.throttle * 255 / 100))
+            0x14 -> intArrayOf(clamp8(s.o2up * 200), 0x80)
+            0x15 -> intArrayOf(clamp8(s.o2down * 200), 0xFF)
+            0x1F -> { val v = s.simT.roundToInt().coerceIn(0, 65535); intArrayOf(v shr 8, v and 0xFF) }
+            0x21 -> { val v = if (storedDtcs().isNotEmpty()) 120 else 0; intArrayOf(v shr 8, v and 0xFF) }
+            0x2F -> intArrayOf(clamp8((62 - s.simT / 600) * 255 / 100))
+            0x31 -> intArrayOf(3400 shr 8, 3400 and 0xFF)
+            0x33 -> intArrayOf(95)
+            0x42 -> { val v = (s.voltage * 1000).roundToInt(); intArrayOf(v shr 8, v and 0xFF) }
+            0x46 -> intArrayOf(clamp8(ambient + 40))
+            else -> return "NO DATA\r\r"
+        }
+        return "41 %02X %s\r\r".format(pid, hex(*data))
+    }
+
+    private fun supportMask(base: Int): String {
+        val bytes = IntArray(4)
+        for (p in supported) {
+            val idx = p - base - 1
+            if (idx in 0..31) bytes[idx / 8] = bytes[idx / 8] or (1 shl (7 - idx % 8))
+        }
+        if (supported.any { it > base + 0x20 }) bytes[3] = bytes[3] or 0x01
+        if (bytes.all { it == 0 }) return "NO DATA\r\r"
+        return "41 %02X %s\r\r".format(base, hex(*bytes))
+    }
+
+    private fun vinResponse(): String {
+        val payload = listOf(0x49, 0x02, 0x01) + vin.map { it.code }
+        val f0 = payload.take(6)
+        val f1 = payload.drop(6).take(7)
+        val f2 = payload.drop(13).take(7)
+        return "014\r0: ${hex(*f0.toIntArray())}\r1: ${hex(*f1.toIntArray())}\r2: ${hex(*f2.toIntArray())}\r\r"
+    }
+
+    private fun dtcResponse(header: Int, codes: List<String>): String {
+        val bytes = mutableListOf(header, codes.size)
+        for (c in codes) {
+            val type = "PCBU".indexOf(c[0])
+            val a = (type shl 6) or (c[1].digitToInt() shl 4) or c[2].digitToInt(16)
+            bytes += a
+            bytes += c.substring(3, 5).toInt(16)
+        }
+        return hex(*bytes.toIntArray()) + "\r\r"
+    }
+}

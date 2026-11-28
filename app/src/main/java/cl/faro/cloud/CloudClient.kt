@@ -1,0 +1,214 @@
+package cl.faro.cloud
+
+import cl.faro.diagnosis.AnalysisInput
+import cl.faro.diagnosis.AnalysisResult
+import cl.faro.diagnosis.CostEstimator
+import cl.faro.diagnosis.MarketPrice
+import cl.faro.diagnosis.PriceSource
+import cl.faro.diagnosis.RepairCatalog
+import cl.faro.diagnosis.RuleEngine
+import cl.faro.obd.Sensor
+import cl.faro.purchase.CloudForecast
+import cl.faro.purchase.CloudForecastItem
+import cl.faro.vehicle.VehicleProfile
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.addJsonObject
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.longOrNull
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.security.MessageDigest
+
+/**
+ * Cliente del backend Faro (Supabase Edge Functions). La API key de Gemini NUNCA está en la app:
+ * la app solo conoce la URL del proyecto y la clave pública "anon" de Supabase.
+ * Si no está configurado o no hay internet, todo cae a la estimación local.
+ */
+class CloudClient(private val baseUrl: String, private val anonKey: String) {
+
+    /** https en producción; http solo para desarrollo local (`supabase functions serve`, emulador 10.0.2.2). */
+    val enabled: Boolean
+        get() = anonKey.isNotBlank() && (
+            baseUrl.startsWith("https://") ||
+                listOf("http://localhost", "http://127.0.0.1", "http://10.0.2.2").any { baseUrl.startsWith(it) }
+            )
+
+    private fun call(function: String, body: JsonObject, timeoutMs: Int = 60_000): JsonObject? {
+        if (!enabled) return null
+        return try {
+            val conn = URL("${baseUrl.trimEnd('/')}/functions/v1/$function").openConnection() as HttpURLConnection
+            conn.requestMethod = "POST"
+            conn.connectTimeout = 10_000
+            conn.readTimeout = timeoutMs
+            conn.doOutput = true
+            conn.setRequestProperty("Content-Type", "application/json")
+            conn.setRequestProperty("Authorization", "Bearer $anonKey")
+            conn.setRequestProperty("apikey", anonKey)
+            conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+            if (conn.responseCode !in 200..299) return null
+            val text = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            Json.parseToJsonElement(text) as? JsonObject
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    /** Precios de mercado (cotizaciones reales > IA con búsqueda web > referencia) para varias reparaciones. */
+    fun estimatePrices(profile: VehicleProfile, repairKeys: Collection<String>, currentYear: Int, region: String = "Santiago"): Map<String, MarketPrice> {
+        if (repairKeys.isEmpty()) return emptyMap()
+        val body = buildJsonObject {
+            put("vehicle", vehicleJson(profile))
+            put("region", region)
+            putJsonArray("repairs") {
+                repairKeys.take(10).forEach { key ->
+                    val item = RepairCatalog[key]
+                    val ref = CostEstimator.price(item, profile, currentYear)
+                    addJsonObject {
+                        put("key", key)
+                        put("name", item.name)
+                        put("refMin", ref.min)
+                        put("refMax", ref.max)
+                    }
+                }
+            }
+        }
+        val res = call("estimate-price", body) ?: return emptyMap()
+        return parsePrices(res)
+    }
+
+    fun forecast(profile: VehicleProfile, odometerKm: Int, kmNext6m: Int, hasHistory: Boolean, region: String = "Santiago"): CloudForecast? {
+        val body = buildJsonObject {
+            put("vehicle", vehicleJson(profile))
+            put("odometerKm", odometerKm)
+            put("kmNext6m", kmNext6m)
+            put("hasServiceHistory", hasHistory)
+            put("region", region)
+        }
+        val res = call("forecast", body, 90_000) ?: return null
+        return parseForecast(res)
+    }
+
+    fun ingest(profile: VehicleProfile, input: AnalysisInput, result: AnalysisResult, odometerKm: Int?, odometerSource: String, appVersion: String): Boolean {
+        if (profile.vin.length != 17) return false
+        val body = buildJsonObject {
+            put("consent", true)
+            put("vinHash", vinHash(profile.vin))
+            put("vehicle", vehicleJson(profile))
+            put("session", SessionSummary.build(input, result, odometerKm, odometerSource, appVersion))
+        }
+        return call("ingest-session", body)?.get("ok")?.let { (it as? JsonPrimitive)?.booleanOrNull } == true
+    }
+
+    companion object {
+        private const val VIN_SALT = "faro-v1"
+
+        fun vinHash(vin: String): String =
+            MessageDigest.getInstance("SHA-256").digest((VIN_SALT + vin.uppercase()).toByteArray())
+                .joinToString("") { "%02x".format(it) }
+
+        fun vehicleJson(p: VehicleProfile): JsonObject = buildJsonObject {
+            put("make", p.make)
+            put("model", p.model)
+            if (p.year > 0) put("year", p.year)
+            put("fuel", p.fuel.name)
+            put("displacementL", p.displacementL)
+            put("aspiration", p.aspiration.name)
+        }
+
+        private fun JsonObject.str(k: String) = (this[k] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: ""
+        private fun JsonObject.long(k: String) = (this[k] as? JsonPrimitive)?.let { it.longOrNull ?: it.doubleOrNull?.toLong() } ?: 0L
+        private fun JsonObject.dbl(k: String) = (this[k] as? JsonPrimitive)?.doubleOrNull ?: 0.0
+        private fun JsonObject.strList(k: String) = (this[k] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.content } ?: emptyList()
+
+        fun parsePrices(res: JsonObject): Map<String, MarketPrice> {
+            val arr = res["prices"] as? JsonArray ?: return emptyMap()
+            return arr.mapNotNull { el ->
+                val o = el as? JsonObject ?: return@mapNotNull null
+                val source = when (o.str("source")) {
+                    "quotes" -> PriceSource.QUOTES
+                    "ai" -> PriceSource.AI
+                    else -> PriceSource.LOCAL
+                }
+                val key = o.str("key")
+                val min = o.long("minClp")
+                val max = o.long("maxClp")
+                if (key.isBlank() || min <= 0 || max < min) null
+                else MarketPrice(key, min, max, source, o.str("confidence"), o.str("notes"), o.strList("sources"))
+            }.associateBy { it.key }
+        }
+
+        fun parseForecast(res: JsonObject): CloudForecast? {
+            if (res.str("source") != "ai") return null
+            fun items(k: String) = (res[k] as? JsonArray)?.mapNotNull { el ->
+                val o = el as? JsonObject ?: return@mapNotNull null
+                val min = o.long("minClp")
+                val max = o.long("maxClp")
+                val name = o.str("name")
+                if (name.isBlank() || min <= 0 || max < min) null
+                else CloudForecastItem(o.str("key").ifBlank { "other" }, name, o.dbl("probability").coerceIn(0.0, 1.0), min, max, o.str("reason"))
+            } ?: emptyList()
+            return CloudForecast(items("maintenance"), items("knownIssues"), res.str("timingDrive").ifBlank { "unknown" }, res.str("notes"), res.strList("sources"))
+        }
+    }
+}
+
+/** Resumen compacto y anónimo de una sesión para el dataset (sin datos crudos ni ubicación). */
+object SessionSummary {
+    private val keySensors = listOf(
+        Sensor.RPM, Sensor.COOLANT_TEMP, Sensor.STFT_B1, Sensor.LTFT_B1, Sensor.MAF, Sensor.MAP,
+        Sensor.ENGINE_LOAD, Sensor.TIMING_ADVANCE, Sensor.O2_B1S1, Sensor.O2_B1S2, Sensor.BATTERY_VOLTAGE, Sensor.INTAKE_TEMP,
+    )
+
+    fun build(input: AnalysisInput, result: AnalysisResult, odometerKm: Int?, odometerSource: String, appVersion: String): JsonObject {
+        val v = RuleEngine.View(input)
+        fun statsFor(list: List<cl.faro.diagnosis.Sample>): JsonObject = buildJsonObject {
+            keySensors.forEach { s ->
+                v.stats(list, s, 10)?.let { st ->
+                    putJsonObject(s.name) {
+                        put("mean", round(st.mean)); put("std", round(st.std)); put("min", round(st.min)); put("max", round(st.max)); put("n", st.n)
+                    }
+                }
+            }
+        }
+        return buildJsonObject {
+            odometerKm?.let { put("odometerKm", it) }
+            put("odometerSource", odometerSource)
+            put("healthScore", result.health.score)
+            put("confidence", result.health.confidence.name)
+            put("dtcsStored", buildJsonArray { input.storedDtcs.forEach { add(it) } })
+            put("dtcsPending", buildJsonArray { input.pendingDtcs.forEach { add(it) } })
+            put("sampleCount", result.sampleCount)
+            put("appVersion", appVersion)
+            putJsonArray("findings") {
+                result.findings.forEach { pf ->
+                    addJsonObject {
+                        put("id", pf.finding.id)
+                        put("severity", pf.finding.severity.name)
+                        put("confidence", round(pf.finding.confidence))
+                        pf.finding.dtc?.let { put("dtc", it) }
+                        putJsonArray("causes") {
+                            pf.causes.forEach { c -> addJsonObject { put("key", c.repair.key); put("p", round(c.probability)) } }
+                        }
+                    }
+                }
+            }
+            putJsonObject("sensorStats") {
+                put("warmIdle", statsFor(v.warmIdle))
+                put("cruise", statsFor(v.cruise))
+                put("runningMinutes", round(v.runningMinutes))
+            }
+        }
+    }
+
+    private fun round(d: Double) = Math.round(d * 1000) / 1000.0
+}

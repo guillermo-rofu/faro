@@ -1,0 +1,144 @@
+// Tests de las Edge Functions en Node 22+ (sin Supabase ni Gemini reales): `node --test backend/test/`
+// Se simulan con un fetch falso: Gemini (respuestas configurables) y PostgREST (tablas en memoria).
+import { test, beforeEach } from "node:test";
+import assert from "node:assert/strict";
+
+process.env.SUPABASE_URL = "https://demo.supabase.co";
+process.env.SUPABASE_SERVICE_ROLE_KEY = "service-key";
+process.env.GEMINI_API_KEY = "gemini-key";
+
+type Row = Record<string, unknown>;
+const tables: Record<string, Row[]> = {};
+let geminiCalls = 0;
+let geminiReply = "";
+
+function parseIn(v: string): string[] {
+  return v.replace(/^in\.\(/, "").replace(/\)$/, "").split(/,(?=")/).map((s) => s.replace(/^"|"$/g, ""));
+}
+
+function matches(row: Row, k: string, v: string): boolean {
+  if (v.startsWith("eq.")) return String(row[k]) === v.slice(3);
+  if (v.startsWith("in.")) return parseIn(v).includes(String(row[k]));
+  if (v.startsWith("gt.")) return String(row[k]) > v.slice(3);
+  if (v.startsWith("gte.")) return Number(row[k]) >= Number(v.slice(4));
+  return true;
+}
+
+globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+  const url = new URL(String(input));
+  if (url.hostname.includes("generativelanguage")) {
+    geminiCalls++;
+    return new Response(JSON.stringify({
+      candidates: [{
+        content: { parts: [{ text: geminiReply }] },
+        groundingMetadata: { groundingChunks: [{ web: { uri: "https://ejemplo.cl/repuestos" } }] },
+      }],
+    }), { status: 200 });
+  }
+  const table = url.pathname.replace("/rest/v1/", "");
+  tables[table] ??= [];
+  if (!init?.method || init.method === "GET") {
+    let rows = tables[table];
+    for (const [k, v] of url.searchParams) rows = rows.filter((r) => matches(r, k, v));
+    return new Response(JSON.stringify(rows), { status: 200 });
+  }
+  const body = JSON.parse(String(init.body));
+  const list: Row[] = Array.isArray(body) ? body : [body];
+  const conflict = url.searchParams.get("on_conflict");
+  const saved: Row[] = [];
+  for (const r of list) {
+    const existing = conflict ? tables[table].find((x) => x[conflict] === r[conflict]) : undefined;
+    if (existing) { Object.assign(existing, r); saved.push(existing); }
+    else { const n = { id: crypto.randomUUID(), ...r }; tables[table].push(n); saved.push(n); }
+  }
+  return new Response(JSON.stringify(saved), { status: 201 });
+}) as typeof fetch;
+
+const price = await import("../supabase/functions/estimate-price/index.ts");
+const forecast = await import("../supabase/functions/forecast/index.ts");
+const ingest = await import("../supabase/functions/ingest-session/index.ts");
+
+const post = (body: unknown) => new Request("https://x/fn", { method: "POST", body: JSON.stringify(body) });
+const vehicle = { make: "Hyundai", model: "Accent", year: 2014, fuel: "GASOLINE", displacementL: 1.6 };
+const repairs = [
+  { key: "alternator", name: "Alternador", refMin: 140000, refMax: 450000 },
+  { key: "drive_belt", name: "Correa de accesorios", refMin: 25000, refMax: 120000 },
+];
+
+beforeEach(() => { for (const k of Object.keys(tables)) delete tables[k]; geminiCalls = 0; });
+
+test("precio: Gemini con JSON entre fences + caché en la segunda llamada", async () => {
+  geminiReply = "Aquí tienes:\n```json\n" + JSON.stringify({ prices: [
+    { key: "alternator", min_clp: 180000, max_clp: 390000, confidence: "media", notes: "Alternador reconstruido vs nuevo" },
+    { key: "drive_belt", min_clp: 30000, max_clp: 70000, confidence: "alta" },
+  ] }) + "\n```";
+  const r1 = await (await price.handler(post({ vehicle, repairs }))).json();
+  assert.equal(r1.prices[0].source, "ai");
+  assert.equal(r1.prices[0].minClp, 180000);
+  assert.deepEqual(r1.prices[0].sources, ["https://ejemplo.cl/repuestos"]);
+  assert.equal(geminiCalls, 1);
+  const r2 = await (await price.handler(post({ vehicle, repairs }))).json();
+  assert.equal(r2.prices[1].cached, true);
+  assert.equal(geminiCalls, 1, "la segunda consulta debe salir de la caché");
+});
+
+test("precio: rechaza valores absurdos y usa la referencia", async () => {
+  geminiReply = JSON.stringify({ prices: [{ key: "alternator", min_clp: 5000, max_clp: 9000000 }] });
+  const r = await (await price.handler(post({ vehicle, repairs: [repairs[0]] }))).json();
+  assert.equal(r.prices[0].source, "reference");
+  assert.equal(r.prices[0].minClp, 140000);
+});
+
+test("precio: con ≥3 cotizaciones reales gana el mercado y no se llama a Gemini", async () => {
+  tables.price_observations = [{ make: "hyundai", model: "accent", region: "Santiago", repair_key: "alternator", n: 4, p20_clp: 200000, p80_clp: 260000 }];
+  geminiReply = JSON.stringify({ prices: [] });
+  const r = await (await price.handler(post({ vehicle, repairs: [repairs[0]] }))).json();
+  assert.equal(r.prices[0].source, "quotes");
+  assert.equal(r.prices[0].maxClp, 260000);
+  assert.equal(geminiCalls, 0);
+});
+
+test("precio: sin API key cae a la referencia", async () => {
+  process.env.GEMINI_API_KEY = "";
+  const r = await (await price.handler(post({ vehicle, repairs }))).json();
+  assert.equal(r.prices[0].source, "reference");
+  process.env.GEMINI_API_KEY = "gemini-key";
+});
+
+test("precio: valida la entrada", async () => {
+  assert.equal((await price.handler(post({ repairs }))).status, 400);
+  assert.equal((await price.handler(new Request("https://x", { method: "GET" }))).status, 400);
+});
+
+test("proyección: parsea, descarta inválidos y cachea por tramo de km", async () => {
+  geminiReply = JSON.stringify({
+    timing_drive: "chain",
+    maintenance: [
+      { key: "spark_plugs", name: "Bujías", probability: 0.9, min_clp: 40000, max_clp: 90000, reason: "Pauta cada 60.000 km" },
+      { key: "inventado", name: "Algo", probability: 0.5, min_clp: 10000, max_clp: 20000 },
+      { key: "brake_pads", name: "Pastillas", probability: 0.6, min_clp: 0, max_clp: 50000 },
+    ],
+    known_issues: [{ name: "Fuga en tapa de válvulas", probability: 0.3, min_clp: 60000, max_clp: 120000 }],
+    notes: "Motor Gamma 1.6",
+  });
+  const body = { vehicle, odometerKm: 118000, kmNext6m: 7500, hasServiceHistory: false };
+  const r = await (await forecast.handler(post(body))).json();
+  assert.equal(r.timingDrive, "chain");
+  assert.equal(r.maintenance.length, 2);
+  assert.equal(r.maintenance[1].key, "other");
+  assert.equal(r.knownIssues.length, 1);
+  const r2 = await (await forecast.handler(post({ ...body, odometerKm: 112500 }))).json();
+  assert.equal(r2.cached, true);
+  assert.equal(geminiCalls, 1);
+});
+
+test("ingesta: exige consentimiento y guarda vehículo + sesión", async () => {
+  const base = { vinHash: "a".repeat(64), vehicle, session: { odometerKm: 118000, odometerSource: "ecu", healthScore: 82, dtcsStored: ["P0171", "xx"], findings: [{ id: "lean" }] } };
+  assert.equal((await ingest.handler(post({ ...base, consent: false }))).status, 403);
+  const r = await (await ingest.handler(post({ ...base, consent: true }))).json();
+  assert.equal(r.ok, true);
+  assert.equal(tables.diagnostic_sessions.length, 1);
+  assert.deepEqual(tables.diagnostic_sessions[0].dtcs_stored, ["P0171"]);
+  await ingest.handler(post({ ...base, consent: true }));
+  assert.equal(tables.vehicles.length, 1, "mismo VIN → mismo vehículo");
+});

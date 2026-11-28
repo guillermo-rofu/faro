@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ícono de notificación (silueta blanca del símbolo de Faro). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <group android:translateX="1" android:translateY="5.4" android:scaleX="0.1833" android:scaleY="0.1833">
+        <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="11"
+            android:pathData="M14,36 a22,22 0 1,0 44,0 a22,22 0 1,0 -44,0" />
+        <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="9"
+            android:strokeLineCap="round"
+            android:pathData="M70,36 L114,36 M68,22 L104,9 M68,50 L104,63" />
+    </group>
+</vector>
