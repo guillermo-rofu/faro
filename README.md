@@ -1,4 +1,4 @@
-# Faro · v0.3 (Android + backend)
+# Faro · v0.4 (Android + backend)
 
 **Tu auto, sin secretos.**  Logo y archivos de marca en `brand/` (SVG).
 
@@ -36,7 +36,7 @@ Novedades v0.2:
 4. Conecta tu teléfono Android (8.0 o superior) con depuración USB y presiona ▶ **Run**.
 
 Por línea de comandos: `./gradlew assembleDebug` → el APK queda en `app/build/outputs/apk/debug/`.
-Tests: `./gradlew test` (app, 18 tests) y `node --test backend/test/functions.test.ts` (backend, 7 tests, Node 22+).
+Tests: `./gradlew test` (app, 22 tests) y `node --test backend/test/functions.test.ts` (backend, 12 tests, Node 22+).
 
 ## Probar sin auto (modo demo)
 
@@ -76,17 +76,22 @@ La **API key de Gemini nunca va en la app** (se podría extraer del APK). Vive c
 
 ### Puesta en marcha (≈20 minutos)
 
+**Sin instalar nada:** sigue `ACTIVAR-BACKEND.md` (todo desde el navegador, con los archivos de `backend/dist/`, generados por `backend/tools/bundle.py`).
+
+**Con la CLI de Supabase** (alternativa para desarrolladores):
+
 1. Crea un proyecto gratis en [supabase.com](https://supabase.com).
-2. En el *SQL Editor* ejecuta `backend/supabase/migrations/0001_init.sql`.
+2. En el *SQL Editor* ejecuta, en orden, `backend/supabase/migrations/0001_init.sql` y `0002_vin_cache.sql`.
 3. Crea una API key de Gemini en [Google AI Studio](https://aistudio.google.com).
 4. Instala la [Supabase CLI](https://supabase.com/docs/guides/cli) y, dentro de `backend/`:
    ```bash
    supabase init            # conserva las carpetas existentes
    supabase link --project-ref <tu-proyecto>
    supabase secrets set GEMINI_API_KEY=<tu-key> GEMINI_MODEL=gemini-2.5-flash GEMINI_GROUNDING=true
-   supabase functions deploy estimate-price
-   supabase functions deploy forecast
-   supabase functions deploy ingest-session
+   supabase functions deploy estimate-price --no-verify-jwt
+   supabase functions deploy forecast --no-verify-jwt
+   supabase functions deploy ingest-session --no-verify-jwt
+   supabase functions deploy vehicle-info --no-verify-jwt
    ```
 5. En `local.properties` (raíz del proyecto Android, no se sube a git):
    ```
@@ -118,6 +123,17 @@ El modelo se cambia con `GEMINI_MODEL` sin recompilar la app. Los modelos Gemini
 Con unos miles de `repair_outcomes` se puede entrenar un modelo propio de probabilidad de falla y costo, y correrlo en el teléfono (TensorFlow Lite). Es más barato y más preciso que el LLM para este dominio.
 
 ---
+
+## Ficha automática desde el VIN
+
+Al leer el VIN (o al escribirlo en **Vehículo → Completar datos con el VIN**), el backend arma la ficha:
+
+1. **NHTSA vPIC**, el decodificador oficial y gratuito de EE.UU. Es muy completo para autos del mercado norteamericano; para autos asiáticos o europeos vendidos en Chile suele entregar solo marca y año.
+2. **Gemini con búsqueda web** completa lo que falte (modelo, motor, cilindrada, turbo, cadena o correa). Nunca pisa un dato oficial, y se le pide dejar en blanco lo que no sepa con certeza.
+
+Cada dato se muestra con su origen (**Oficial** o **IA**). La ficha completa el perfil y ajusta los rangos de los sensores, pero nunca pisa lo que el usuario corrigió a mano.
+
+**Privacidad:** solo viaja el *patrón* del VIN (los 11 primeros caracteres: fabricante, modelo, motor, año y planta), nunca el número de serie. La ficha se guarda por patrón, así que todos los autos del mismo modelo y motor comparten una sola consulta.
 
 ## Kilometraje real: alcance honesto
 

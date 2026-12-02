@@ -1,0 +1,123 @@
+package cl.faro
+
+import android.app.Application
+import android.content.Context
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Build
+import androidx.compose.material.icons.rounded.DirectionsCar
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.ShoppingCart
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import cl.faro.monitor.MonitorManager
+import cl.faro.monitor.MonitorService
+import cl.faro.monitor.UiState
+import cl.faro.ui.screens.ConnectSheet
+import cl.faro.ui.screens.DiagnosisScreen
+import cl.faro.ui.screens.HomeScreen
+import cl.faro.ui.screens.LiveScreen
+import cl.faro.ui.screens.PurchaseScreen
+import cl.faro.ui.screens.VehicleScreen
+import cl.faro.ui.theme.Accent
+import cl.faro.ui.theme.FaroTheme
+import cl.faro.ui.theme.Bg
+import cl.faro.ui.theme.Surface1
+import cl.faro.ui.theme.TextMuted
+
+class FaroApp : Application() {
+    override fun onCreate() {
+        super.onCreate()
+        MonitorManager.init(this)
+    }
+}
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent { FaroTheme { AppRoot() } }
+    }
+}
+
+private data class Tab(val label: String, val icon: ImageVector)
+
+private val tabs = listOf(
+    Tab("Salud", Icons.Rounded.Favorite),
+    Tab("En vivo", Icons.Rounded.Speed),
+    Tab("Diagnóstico", Icons.Rounded.Build),
+    Tab("Compra", Icons.Rounded.ShoppingCart),
+    Tab("Vehículo", Icons.Rounded.DirectionsCar),
+)
+
+fun stopMonitoring(context: Context, state: UiState) {
+    if (state.simulated) MonitorManager.stop() else MonitorService.stop(context)
+}
+
+@Composable
+fun AppRoot() {
+    val state by MonitorManager.state.collectAsStateWithLifecycle()
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+    var showConnect by rememberSaveable { mutableStateOf(false) }
+    val context = LocalContext.current
+
+    Scaffold(
+        containerColor = Bg,
+        bottomBar = {
+            NavigationBar(containerColor = Surface1) {
+                tabs.forEachIndexed { i, t ->
+                    NavigationBarItem(
+                        selected = tab == i,
+                        onClick = { tab = i },
+                        icon = { Icon(t.icon, contentDescription = t.label) },
+                        label = { Text(t.label, maxLines = 1) },
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = Accent,
+                            selectedTextColor = Accent,
+                            indicatorColor = Accent.copy(alpha = 0.14f),
+                            unselectedIconColor = TextMuted,
+                            unselectedTextColor = TextMuted,
+                        ),
+                    )
+                }
+            }
+        },
+    ) { padding ->
+        Box(Modifier.padding(padding).fillMaxSize()) {
+            when (tab) {
+                0 -> HomeScreen(
+                    state = state,
+                    onConnect = { showConnect = true },
+                    onStop = { stopMonitoring(context, state) },
+                    onOpenDiagnosis = { tab = 2 },
+                )
+                1 -> LiveScreen(state, onConnect = { showConnect = true })
+                2 -> DiagnosisScreen(state)
+                3 -> PurchaseScreen(state, onConnect = { showConnect = true })
+                else -> VehicleScreen(state)
+            }
+        }
+    }
+    if (showConnect) ConnectSheet(onDismiss = { showConnect = false })
+}
