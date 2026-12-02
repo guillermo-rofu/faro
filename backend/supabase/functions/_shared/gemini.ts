@@ -5,8 +5,13 @@ import { env } from "./util.ts";
 export interface GeminiResult {
   text: string;
   sources: string[];
+  /** Títulos de las páginas consultadas por la búsqueda (normalmente el dominio, p.ej. "autoplanet.cl"). */
+  sourceTitles: string[];
   model: string;
 }
+
+/** Motivo del último fallo de Gemini (para mostrarlo en la app y diagnosticar sin leer logs). */
+export let lastGeminiError = "";
 
 export function geminiConfig() {
   return {
@@ -19,7 +24,11 @@ export function geminiConfig() {
 
 export async function askGemini(prompt: string, timeoutMs = 45_000): Promise<GeminiResult | null> {
   const cfg = geminiConfig();
-  if (!cfg.apiKey) return null;
+  lastGeminiError = "";
+  if (!cfg.apiKey) {
+    lastGeminiError = "falta GEMINI_API_KEY en los secretos de Supabase";
+    return null;
+  }
   const body: Record<string, unknown> = {
     contents: [{ role: "user", parts: [{ text: prompt }] }],
     generationConfig: { temperature: 0.2 },
@@ -42,7 +51,9 @@ export async function askGemini(prompt: string, timeoutMs = 45_000): Promise<Gem
       },
     );
     if (!res.ok) {
-      console.error("Gemini HTTP", res.status, (await res.text()).slice(0, 300));
+      const detail = (await res.text()).slice(0, 300);
+      console.error("Gemini HTTP", res.status, detail);
+      lastGeminiError = `Gemini respondió HTTP ${res.status}` + (res.status === 400 || res.status === 403 ? " (revisa la API key)" : res.status === 429 ? " (cuota agotada por hoy)" : "");
       return null;
     }
     // deno-lint-ignore no-explicit-any
@@ -50,14 +61,15 @@ export async function askGemini(prompt: string, timeoutMs = 45_000): Promise<Gem
     const cand = data?.candidates?.[0];
     // deno-lint-ignore no-explicit-any
     const text = (cand?.content?.parts ?? []).map((p: any) => p?.text ?? "").join("");
-    const sources: string[] = (cand?.groundingMetadata?.groundingChunks ?? [])
-      // deno-lint-ignore no-explicit-any
-      .map((c: any) => c?.web?.uri)
-      .filter((u: unknown): u is string => typeof u === "string")
-      .slice(0, 8);
-    return text ? { text, sources, model: cfg.model } : null;
+    // deno-lint-ignore no-explicit-any
+    const chunks: any[] = cand?.groundingMetadata?.groundingChunks ?? [];
+    const sources: string[] = chunks.map((c) => c?.web?.uri).filter((u: unknown): u is string => typeof u === "string").slice(0, 12);
+    const sourceTitles: string[] = chunks.map((c) => c?.web?.title).filter((u: unknown): u is string => typeof u === "string").slice(0, 24);
+    if (!text) lastGeminiError = "Gemini no devolvió texto";
+    return text ? { text, sources, sourceTitles, model: cfg.model } : null;
   } catch (e) {
     console.error("Gemini error", String(e));
+    lastGeminiError = String(e).includes("abort") ? "Gemini tardó demasiado" : "error de red con Gemini";
     return null;
   } finally {
     clearTimeout(timer);

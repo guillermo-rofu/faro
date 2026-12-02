@@ -1,6 +1,7 @@
 package cl.faro.ui.screens
 
 import android.content.Intent
+import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -176,7 +177,11 @@ private fun FindingCard(pf: PricedFinding) {
                         }
                         ProgressBar(c.probability.toFloat(), Accent, Modifier.fillMaxWidth().padding(vertical = 4.dp))
                         Text(CostEstimator.formatRange(c.cost) + if (c.repair.note.isNotBlank()) " · ${c.repair.note}" else "", style = MaterialTheme.typography.bodySmall, color = TextMuted)
-                        Text("Precio: ${c.source.label}", style = MaterialTheme.typography.labelSmall, color = if (c.source == PriceSource.LOCAL) TextMuted else Ok)
+                        Text(
+                            "Precio: ${c.source.label}" + (c.laborHours?.let { " · mano de obra ≈ ${"%.1f".format(java.util.Locale.US, it)} h" } ?: ""),
+                            style = MaterialTheme.typography.labelSmall, color = if (c.source == PriceSource.LOCAL) TextMuted else Ok,
+                        )
+                        if (c.offers.isNotEmpty()) PartOffers(c.offers)
                     }
                 }
                 Spacer(Modifier.height(12.dp))
@@ -189,5 +194,40 @@ private fun FindingCard(pf: PricedFinding) {
             Text(if (expanded) "Ocultar detalle" else "Ver detalle y causas", style = MaterialTheme.typography.labelMedium, color = Accent)
             Icon(if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, contentDescription = null, tint = Accent)
         }
+    }
+}
+
+@Composable
+private fun PartOffers(offers: List<cl.faro.diagnosis.PartOffer>) {
+    val context = LocalContext.current
+    Column(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+        Text("REPUESTOS EN TIENDAS CHILENAS", style = MaterialTheme.typography.labelSmall, color = TextMuted)
+        offers.forEach { o ->
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(top = 6.dp)
+                    .clickable(enabled = o.url.startsWith("https://")) {
+                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(o.url))) }
+                    },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(o.name, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        listOf(o.store, o.brand, if (o.partNumber.isNotBlank()) "N° ${o.partNumber}" else "").filter { it.isNotBlank() }.joinToString(" · "),
+                        style = MaterialTheme.typography.bodySmall, color = TextMuted,
+                    )
+                }
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(CostEstimator.formatClp(o.priceClp), style = MaterialTheme.typography.bodyMedium, color = Accent, fontWeight = FontWeight.SemiBold)
+                    Pill(if (o.verified) "Verificado" else "Por confirmar", if (o.verified) Ok else Warn)
+                }
+            }
+        }
+        Text(
+            "Precios encontrados por búsqueda web; pueden cambiar. Toca una oferta para abrir la tienda.",
+            style = MaterialTheme.typography.labelSmall, color = TextMuted, modifier = Modifier.padding(top = 6.dp),
+        )
     }
 }

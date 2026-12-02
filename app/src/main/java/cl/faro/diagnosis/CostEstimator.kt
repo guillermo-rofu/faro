@@ -61,7 +61,8 @@ object CostEstimator {
             .map {
                 val item = RepairCatalog[it.repairKey]
                 val (cost, source) = priceFor(item.key, p, currentYear, market)
-                PricedCause(item, it.probability / total, cost, source)
+                val m = market[item.key]
+                PricedCause(item, it.probability / total, cost, source, m?.parts.orEmpty(), m?.laborHours)
             }
             .sortedByDescending { it.probability }
         val likely = priced.filter { it.probability >= 0.18 }.ifEmpty { priced.take(1) }

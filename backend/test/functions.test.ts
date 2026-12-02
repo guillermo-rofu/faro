@@ -11,6 +11,9 @@ type Row = Record<string, unknown>;
 const tables: Record<string, Row[]> = {};
 let geminiCalls = 0;
 let geminiReply = "";
+let nhtsaReply: Record<string, string> = {};
+const seenUrls: string[] = [];
+const seenBodies: string[] = [];
 
 function parseIn(v: string): string[] {
   return v.replace(/^in\.\(/, "").replace(/\)$/, "").split(/,(?=")/).map((s) => s.replace(/^"|"$/g, ""));
@@ -26,12 +29,20 @@ function matches(row: Row, k: string, v: string): boolean {
 
 globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
   const url = new URL(String(input));
+  seenUrls.push(String(input));
+  if (init?.body) seenBodies.push(String(init.body));
+  if (url.hostname.includes("vpic.nhtsa")) {
+    return new Response(JSON.stringify({ Results: [nhtsaReply] }), { status: 200 });
+  }
   if (url.hostname.includes("generativelanguage")) {
     geminiCalls++;
     return new Response(JSON.stringify({
       candidates: [{
         content: { parts: [{ text: geminiReply }] },
-        groundingMetadata: { groundingChunks: [{ web: { uri: "https://ejemplo.cl/repuestos" } }] },
+        groundingMetadata: { groundingChunks: [
+          { web: { uri: "https://ejemplo.cl/repuestos", title: "ejemplo.cl" } },
+          { web: { uri: "https://vertexaisearch.cloud.google.com/grounding-api-redirect/abc", title: "mercadolibre.cl" } },
+        ] },
       }],
     }), { status: 200 });
   }
@@ -57,6 +68,7 @@ globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) =>
 const price = await import("../supabase/functions/estimate-price/index.ts");
 const forecast = await import("../supabase/functions/forecast/index.ts");
 const ingest = await import("../supabase/functions/ingest-session/index.ts");
+const vinfo = await import("../supabase/functions/vehicle-info/index.ts");
 
 const post = (body: unknown) => new Request("https://x/fn", { method: "POST", body: JSON.stringify(body) });
 const vehicle = { make: "Hyundai", model: "Accent", year: 2014, fuel: "GASOLINE", displacementL: 1.6 };
@@ -65,7 +77,10 @@ const repairs = [
   { key: "drive_belt", name: "Correa de accesorios", refMin: 25000, refMax: 120000 },
 ];
 
-beforeEach(() => { for (const k of Object.keys(tables)) delete tables[k]; geminiCalls = 0; });
+beforeEach(() => {
+  for (const k of Object.keys(tables)) delete tables[k];
+  geminiCalls = 0; nhtsaReply = {}; seenUrls.length = 0; seenBodies.length = 0;
+});
 
 test("precio: Gemini con JSON entre fences + caché en la segunda llamada", async () => {
   geminiReply = "Aquí tienes:\n```json\n" + JSON.stringify({ prices: [
@@ -75,7 +90,7 @@ test("precio: Gemini con JSON entre fences + caché en la segunda llamada", asyn
   const r1 = await (await price.handler(post({ vehicle, repairs }))).json();
   assert.equal(r1.prices[0].source, "ai");
   assert.equal(r1.prices[0].minClp, 180000);
-  assert.deepEqual(r1.prices[0].sources, ["https://ejemplo.cl/repuestos"]);
+  assert.ok(r1.prices[0].sources.includes("https://ejemplo.cl/repuestos"));
   assert.equal(geminiCalls, 1);
   const r2 = await (await price.handler(post({ vehicle, repairs }))).json();
   assert.equal(r2.prices[1].cached, true);
@@ -141,4 +156,109 @@ test("ingesta: exige consentimiento y guarda vehículo + sesión", async () => {
   assert.deepEqual(tables.diagnostic_sessions[0].dtcs_stored, ["P0171"]);
   await ingest.handler(post({ ...base, consent: true }));
   assert.equal(tables.vehicles.length, 1, "mismo VIN → mismo vehículo");
+});
+
+test("VIN: NHTSA completo → no llama a Gemini salvo para la distribución, y nunca envía el número de serie", async () => {
+  nhtsaReply = { Make: "HONDA", Model: "Accord", ModelYear: "2003", DisplacementL: "2.4", EngineCylinders: "4",
+    FuelTypePrimary: "Gasoline", Turbo: "", BodyClass: "Sedan/Saloon", PlantCountry: "UNITED STATES (USA)" };
+  geminiReply = JSON.stringify({ timing_drive: "chain", confidence: "alta" });
+  const r = await (await vinfo.handler(post({ vin: "1HGCM82633A004352" }))).json();
+  assert.equal(r.make, "HONDA");
+  assert.equal(r.displacementL, 2.4);
+  assert.equal(r.fieldSources.make, "nhtsa");
+  assert.equal(r.timingDrive, "chain");
+  assert.ok(seenUrls.some((u) => u.includes("1HGCM82633A******")));
+  assert.ok(![...seenUrls, ...seenBodies].some((x) => x.includes("004352")), "el número de serie no debe salir");
+  const r2 = await (await vinfo.handler(post({ vin: "1HGCM82633A999999" }))).json();
+  assert.equal(r2.cached, true, "mismo patrón → caché");
+});
+
+test("VIN: auto sin datos en NHTSA → Gemini completa, sin pisar lo oficial y descartando valores absurdos", async () => {
+  nhtsaReply = { Make: "HYUNDAI", ModelYear: "2014" };
+  geminiReply = "```json\n" + JSON.stringify({ make: "Kia", model: "Accent", year: 2014, displacement_l: 1.6, cylinders: 40,
+    fuel: "GASOLINE", turbo: false, timing_drive: "chain", confidence: "media" }) + "\n```";
+  const r = await (await vinfo.handler(post({ vin: "KMHCT41BAEU123456" }))).json();
+  assert.equal(r.make, "HYUNDAI", "no pisa a NHTSA");
+  assert.equal(r.model, "Accent");
+  assert.equal(r.fieldSources.model, "ai");
+  assert.equal(r.cylinders, null, "40 cilindros se descarta");
+  assert.equal(r.turbo, false);
+  assert.equal(r.aiConfidence, "media");
+});
+
+test("VIN: valida formato", async () => {
+  assert.equal((await vinfo.handler(post({ vin: "ABC" }))).status, 400);
+  assert.equal((await vinfo.handler(post({ vin: "1HGCM82633A00435O" }))).status, 400);
+});
+
+test("seguridad: con llaves configuradas, solo la app (apikey correcta) puede llamar", async () => {
+  process.env.SUPABASE_PUBLISHABLE_KEYS = JSON.stringify({ default: "sb_publishable_app" });
+  try {
+    const bad = new Request("https://x/fn", { method: "POST", body: JSON.stringify({ vin: "1HGCM82633A004352" }) });
+    assert.equal((await vinfo.handler(bad)).status, 401);
+    const good = new Request("https://x/fn", { method: "POST", headers: { apikey: "sb_publishable_app" }, body: JSON.stringify({ vin: "ABC" }) });
+    assert.equal((await vinfo.handler(good)).status, 400, "pasa la llave y llega a validar el VIN");
+  } finally {
+    delete process.env.SUPABASE_PUBLISHABLE_KEYS;
+  }
+});
+
+test("bundles de un solo archivo (para el editor web) se comportan igual", async () => {
+  for (const fn of ["estimate-price", "forecast", "ingest-session", "vehicle-info"]) {
+    const m = await import(`../dist/${fn}/index.ts`);
+    assert.ok([400, 403].includes((await m.handler(post({}))).status), fn);
+  }
+  geminiReply = JSON.stringify({ prices: [{ key: "alternator", min_clp: 180000, max_clp: 390000, confidence: "media" }] });
+  const b = await import("../dist/estimate-price/index.ts");
+  const r = await (await b.handler(post({ vehicle, repairs: [repairs[0]] }))).json();
+  assert.equal(r.prices[0].source, "ai");
+});
+
+test("VIN coreano: el año sale del VIN (2024) aunque NHTSA diga 1994, y una falla de Gemini se informa y no se guarda", async () => {
+  nhtsaReply = { Make: "KIA", ModelYear: "1994", PlantCountry: "SOUTH KOREA" };
+  process.env.GEMINI_API_KEY = "";
+  try {
+    const r = await (await vinfo.handler(post({ vin: "KNAC481CPR5173236" }))).json();
+    assert.equal(r.year, 2024);
+    assert.match(r.aiStatus, /GEMINI_API_KEY/);
+    assert.equal((tables.vin_cache ?? []).length, 0, "ficha a medias no se guarda");
+    assert.ok(seenUrls.some((u) => u.includes("modelyear=2024")));
+  } finally {
+    process.env.GEMINI_API_KEY = "gemini-key";
+  }
+  geminiReply = JSON.stringify({ model: "Niro", year: 2024, displacement_l: 1.6, fuel: "HYBRID", turbo: false, confidence: "media" });
+  const ok = await (await vinfo.handler(post({ vin: "KNAC481CPR5173236", refresh: true }))).json();
+  assert.equal(ok.aiStatus, "ok");
+  assert.equal(ok.model, "Niro");
+  assert.equal(tables.vin_cache.length, 1);
+});
+
+test("año desde el VIN", () => {
+  assert.equal(vinfo.yearFromVin("KNAC481CPR5173236", 2026), 2024);
+  assert.equal(vinfo.yearFromVin("1HGCM82633A004352", 2026), 2003);
+  assert.equal(vinfo.yearFromVin("KMHCT41BAEU123456", 2026), 2014);
+});
+
+test("repuestos: ofertas de tiendas chilenas validadas (URL real, precio coherente, verificadas contra la búsqueda)", async () => {
+  geminiReply = JSON.stringify({ prices: [{
+    key: "alternator", min_clp: 180000, max_clp: 390000, labor_hours: 1.5, confidence: "media",
+    parts: [
+      { name: "Alternador 90A Kia Niro", brand: "Bosch", part_number: "37300-2B100", price_clp: 189990, store: "Mercado Libre", url: "https://articulo.mercadolibre.cl/MLC-123" },
+      { name: "Alternador reman", brand: "", part_number: "", price_clp: 149990, store: "Tienda Inventada", url: "https://tienda-inventada.cl/x" },
+      { name: "Sin URL", brand: "", part_number: "", price_clp: 120000, store: "Otra", url: "javascript:alert(1)" },
+      { name: "Absurdo", brand: "", part_number: "", price_clp: 99000000, store: "X", url: "https://x.cl" },
+    ],
+  }] });
+  const r = await (await price.handler(post({ vehicle, repairs: [repairs[0]] }))).json();
+  const parts = r.prices[0].parts;
+  assert.equal(r.prices[0].laborHours, 1.5);
+  assert.equal(parts.length, 3, "descarta el precio absurdo");
+  assert.equal(parts[0].store, "Mercado Libre");
+  assert.equal(parts[0].verified, true, "Mercado Libre aparece en las fuentes de la búsqueda");
+  assert.equal(parts[0].partNumber, "37300-2B100");
+  assert.equal(parts.find((p: { store: string }) => p.store === "Tienda Inventada").verified, false);
+  assert.equal(parts.find((p: { store: string }) => p.store === "Otra").url, "", "URL no https se elimina");
+  const again = await (await price.handler(post({ vehicle, repairs: [repairs[0]] }))).json();
+  assert.equal(again.prices[0].cached, true);
+  assert.equal(again.prices[0].parts.length, 3, "las ofertas vuelven desde la caché");
 });

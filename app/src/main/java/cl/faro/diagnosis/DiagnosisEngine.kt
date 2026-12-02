@@ -140,6 +140,9 @@ object ShareReport {
             f.evidence.forEach { appendLine("   • $it") }
             pf.causes.take(3).forEach { c ->
                 appendLine("   → ${c.repair.name}: ${(c.probability * 100).roundToInt()}% prob. · ${CostEstimator.formatRange(c.cost)} (${c.source.label})")
+                c.offers.firstOrNull()?.let { o ->
+                    appendLine("     Repuesto: ${o.name}${if (o.partNumber.isNotBlank()) " (N° ${o.partNumber})" else ""} · ${CostEstimator.formatClp(o.priceClp)} en ${o.store}")
+                }
             }
             appendLine()
         }

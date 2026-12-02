@@ -56,6 +56,20 @@ data class CostRange(val min: Long, val max: Long, val expected: Long)
 /** De dónde viene un precio: tabla local, IA con búsqueda web (Gemini) o cotizaciones reales de talleres. */
 enum class PriceSource(val label: String) { LOCAL("Referencia local"), AI("IA + búsqueda web"), QUOTES("Cotizaciones reales") }
 
+/**
+ * Repuesto publicado en una tienda chilena, encontrado por la búsqueda web.
+ * [verified] = la tienda aparece entre las páginas que la búsqueda realmente consultó.
+ */
+data class PartOffer(
+    val name: String,
+    val brand: String,
+    val partNumber: String,
+    val priceClp: Long,
+    val store: String,
+    val url: String,
+    val verified: Boolean,
+)
+
 /** Precio de mercado para una reparación de un vehículo concreto (llega desde el backend). */
 data class MarketPrice(
     val key: String,
@@ -65,6 +79,8 @@ data class MarketPrice(
     val confidence: String = "",
     val notes: String = "",
     val sources: List<String> = emptyList(),
+    val laborHours: Double? = null,
+    val parts: List<PartOffer> = emptyList(),
 )
 
 data class PricedCause(
@@ -72,6 +88,8 @@ data class PricedCause(
     val probability: Double,
     val cost: CostRange,
     val source: PriceSource = PriceSource.LOCAL,
+    val offers: List<PartOffer> = emptyList(),
+    val laborHours: Double? = null,
 )
 
 data class PricedFinding(val finding: Finding, val causes: List<PricedCause>, val cost: CostRange?)

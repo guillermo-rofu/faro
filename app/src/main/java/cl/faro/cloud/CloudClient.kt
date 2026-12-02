@@ -4,6 +4,7 @@ import cl.faro.diagnosis.AnalysisInput
 import cl.faro.diagnosis.AnalysisResult
 import cl.faro.diagnosis.CostEstimator
 import cl.faro.diagnosis.MarketPrice
+import cl.faro.diagnosis.PartOffer
 import cl.faro.diagnosis.PriceSource
 import cl.faro.diagnosis.RepairCatalog
 import cl.faro.diagnosis.RuleEngine
@@ -100,10 +101,11 @@ class CloudClient(private val baseUrl: String, private val anonKey: String) {
     }
 
     /** Ficha técnica desde el VIN (NHTSA + Gemini). El backend solo usa el patrón del VIN, nunca el número de serie. */
-    fun vehicleInfo(vin: String, hintMake: String = "", hintYear: Int? = null): VinLookup? {
+    fun vehicleInfo(vin: String, hintMake: String = "", hintYear: Int? = null, refresh: Boolean = false): VinLookup? {
         if (vin.length != 17) return null
         val body = buildJsonObject {
             put("vin", vin.uppercase())
+            if (refresh) put("refresh", true)
             if (hintMake.isNotBlank()) put("hintMake", hintMake)
             hintYear?.let { put("hintYear", it) }
         }
@@ -154,8 +156,17 @@ class CloudClient(private val baseUrl: String, private val anonKey: String) {
                 val key = o.str("key")
                 val min = o.long("minClp")
                 val max = o.long("maxClp")
+                val parts = (o["parts"] as? JsonArray)?.mapNotNull { pe ->
+                    val po = pe as? JsonObject ?: return@mapNotNull null
+                    val url = po.str("url").takeIf { it.startsWith("https://") } ?: ""
+                    val price = po.long("priceClp")
+                    if (po.str("name").isBlank() || price <= 0) null
+                    else PartOffer(po.str("name"), po.str("brand"), po.str("partNumber"), price, po.str("store"), url,
+                        (po["verified"] as? JsonPrimitive)?.booleanOrNull == true)
+                }.orEmpty()
+                val labor = (o["laborHours"] as? JsonPrimitive)?.doubleOrNull?.takeIf { it > 0 }
                 if (key.isBlank() || min <= 0 || max < min) null
-                else MarketPrice(key, min, max, source, o.str("confidence"), o.str("notes"), o.strList("sources"))
+                else MarketPrice(key, min, max, source, o.str("confidence"), o.str("notes"), o.strList("sources"), labor, parts)
             }.associateBy { it.key }
         }
 
@@ -172,6 +183,7 @@ class CloudClient(private val baseUrl: String, private val anonKey: String) {
                 turbo = (res["turbo"] as? JsonPrimitive)?.booleanOrNull, transmission = s("transmission"), drive = s("drive"),
                 timingDrive = s("timingDrive") ?: "unknown", plantCountry = s("plantCountry"), fieldSources = sources,
                 aiConfidence = s("aiConfidence"), sources = res.strList("sources"),
+                aiStatus = s("aiStatus") ?: "not_needed",
             )
             return info.takeIf { it.hasAnyData }
         }

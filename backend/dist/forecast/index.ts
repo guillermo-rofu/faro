@@ -1,0 +1,389 @@
+// Faro · Edge Function "forecast" en un solo archivo (generado por backend/tools/bundle.py).
+// Pégalo completo en Supabase → Edge Functions → forecast → Code, y presiona Deploy.
+
+// ---------- _shared/util.ts ----------
+// Utilidades comunes para las Edge Functions (Deno en Supabase; también corren en Node 22+ para tests).
+
+declare const Deno: { env: { get(name: string): string | undefined }; serve(h: (r: Request) => Promise<Response>): void } | undefined;
+
+export function env(name: string, fallback = ""): string {
+  const fromDeno = typeof Deno !== "undefined" ? Deno.env.get(name) : undefined;
+  // deno-lint-ignore no-explicit-any
+  const fromNode = (globalThis as any).process?.env?.[name];
+  return fromDeno ?? fromNode ?? fallback;
+}
+
+export function serve(handler: (r: Request) => Promise<Response>): void {
+  if (typeof Deno !== "undefined") Deno.serve(handler);
+}
+
+/**
+ * Solo la app de Faro puede llamar a las funciones: debe enviar la llave pública del proyecto
+ * (publishable "sb_publishable_..." o la anon antigua) en el header "apikey".
+ * Necesario porque el chequeo automático de Supabase ("Verify JWT") se desactiva para usar las llaves nuevas.
+ */
+export function authorized(req: Request): boolean {
+  const allowed = new Set<string>();
+  const anon = env("SUPABASE_ANON_KEY");
+  if (anon) allowed.add(anon);
+  try {
+    const named = JSON.parse(env("SUPABASE_PUBLISHABLE_KEYS", "{}")) as Record<string, string>;
+    for (const v of Object.values(named)) if (typeof v === "string" && v) allowed.add(v);
+  } catch { /* sin llaves nuevas */ }
+  const extra = env("FARO_APP_KEY");
+  if (extra) allowed.add(extra);
+  if (allowed.size === 0) return true; // entorno local / tests
+  const key = req.headers.get("apikey") ?? (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
+  return allowed.has(key);
+}
+
+export function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json; charset=utf-8" },
+  });
+}
+
+export async function readJson(req: Request): Promise<Record<string, unknown> | null> {
+  if (req.method !== "POST") return null;
+  try {
+    const body = await req.json();
+    return body && typeof body === "object" ? (body as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function str(v: unknown, max = 80): string {
+  return typeof v === "string" ? v.trim().slice(0, max) : "";
+}
+
+export function num(v: unknown): number | null {
+  const n = typeof v === "number" ? v : typeof v === "string" ? Number(v) : NaN;
+  return Number.isFinite(n) ? n : null;
+}
+
+export function norm(s: string): string {
+  return s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/\s+/g, " ").trim();
+}
+
+export interface Vehicle {
+  make: string;
+  model: string;
+  year: number | null;
+  fuel: string;
+  displacementL: number | null;
+  aspiration: string;
+}
+
+export function parseVehicle(v: unknown): Vehicle | null {
+  if (!v || typeof v !== "object") return null;
+  const o = v as Record<string, unknown>;
+  const make = str(o.make, 40);
+  if (!make) return null;
+  const year = num(o.year);
+  return {
+    make,
+    model: str(o.model, 60),
+    year: year && year > 1980 && year < 2100 ? Math.round(year) : null,
+    fuel: str(o.fuel, 20) || "GASOLINE",
+    displacementL: num(o.displacementL),
+    aspiration: str(o.aspiration, 20) || "NATURAL",
+  };
+}
+
+export function describeVehicle(v: Vehicle): string {
+  const fuel = ({ GASOLINE: "bencina", DIESEL: "diésel", HYBRID: "híbrido" } as Record<string, string>)[v.fuel] ?? v.fuel;
+  const parts = [v.make, v.model, v.year ?? "", v.displacementL ? `${v.displacementL.toFixed(1)} L` : "", fuel,
+    v.aspiration === "TURBO" ? "turbo" : ""];
+  return parts.filter((p) => String(p).length > 0).join(" ");
+}
+
+/** Redondea a miles de pesos. */
+export function clp(n: number): number {
+  return Math.round(n / 1000) * 1000;
+}
+
+// ---------- _shared/db.ts ----------
+// Cliente mínimo de PostgREST (la API REST de Supabase) usando la service_role key.
+// Sin dependencias: funciona igual en Deno y en Node.
+
+/** Llave de servidor: la nueva "secret" (sb_secret_...) o la service_role antigua; Supabase entrega ambas como variables. */
+function serverKey(): string {
+  try {
+    const named = JSON.parse(env("SUPABASE_SECRET_KEYS", "{}")) as Record<string, string>;
+    const k = named["default"] ?? Object.values(named)[0];
+    if (typeof k === "string" && k) return k;
+  } catch { /* solo llaves antiguas */ }
+  return env("SUPABASE_SERVICE_ROLE_KEY");
+}
+
+function base(): { url: string; key: string } | null {
+  const url = env("SUPABASE_URL");
+  const key = serverKey();
+  return url && key ? { url: url.replace(/\/$/, ""), key } : null;
+}
+
+function headers(key: string, extra: Record<string, string> = {}): Record<string, string> {
+  // Las llaves nuevas (sb_...) no son JWT: van solo en "apikey".
+  const auth: Record<string, string> = key.startsWith("sb_") ? {} : { authorization: `Bearer ${key}` };
+  return { apikey: key, ...auth, "content-type": "application/json", ...extra };
+}
+
+/** Lista para el operador in.(...) de PostgREST, con comillas para valores con | o comas. */
+export function inList(values: string[]): string {
+  return `(${values.map((v) => `"${v.replace(/"/g, '\\"')}"`).join(",")})`;
+}
+
+export async function select<T>(table: string, query: Record<string, string>): Promise<T[]> {
+  const b = base();
+  if (!b) return [];
+  const qs = Object.entries(query).map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join("&");
+  try {
+    const res = await fetch(`${b.url}/rest/v1/${table}?${qs}`, { headers: headers(b.key) });
+    if (!res.ok) return [];
+    return (await res.json()) as T[];
+  } catch {
+    return [];
+  }
+}
+
+export async function upsert<T>(table: string, rows: unknown[], onConflict: string, returnRows = false): Promise<T[]> {
+  const b = base();
+  if (!b || rows.length === 0) return [];
+  const prefer = `resolution=merge-duplicates,return=${returnRows ? "representation" : "minimal"}`;
+  try {
+    const res = await fetch(`${b.url}/rest/v1/${table}?on_conflict=${encodeURIComponent(onConflict)}`, {
+      method: "POST",
+      headers: headers(b.key, { prefer }),
+      body: JSON.stringify(rows),
+    });
+    if (!res.ok || !returnRows) return [];
+    return (await res.json()) as T[];
+  } catch {
+    return [];
+  }
+}
+
+export async function insert<T>(table: string, row: unknown): Promise<T | null> {
+  const b = base();
+  if (!b) return null;
+  try {
+    const res = await fetch(`${b.url}/rest/v1/${table}`, {
+      method: "POST",
+      headers: headers(b.key, { prefer: "return=representation" }),
+      body: JSON.stringify(row),
+    });
+    if (!res.ok) return null;
+    const out = (await res.json()) as T[];
+    return out[0] ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export function dbEnabled(): boolean {
+  return base() !== null;
+}
+
+// ---------- _shared/gemini.ts ----------
+// Llamada a Gemini (Google AI) con búsqueda en Google opcional para fundamentar precios en datos actuales.
+// La API key vive SOLO aquí (secreto del servidor); nunca en la app.
+
+export interface GeminiResult {
+  text: string;
+  sources: string[];
+  /** Títulos de las páginas consultadas por la búsqueda (normalmente el dominio, p.ej. "autoplanet.cl"). */
+  sourceTitles: string[];
+  model: string;
+}
+
+/** Motivo del último fallo de Gemini (para mostrarlo en la app y diagnosticar sin leer logs). */
+export let lastGeminiError = "";
+
+export function geminiConfig() {
+  return {
+    apiKey: env("GEMINI_API_KEY"),
+    // gemini-2.5-flash: plan gratuito con búsqueda de Google (500 consultas/día). Cambiable sin recompilar.
+    model: env("GEMINI_MODEL", "gemini-2.5-flash"),
+    grounding: env("GEMINI_GROUNDING", "true") !== "false",
+  };
+}
+
+export async function askGemini(prompt: string, timeoutMs = 45_000): Promise<GeminiResult | null> {
+  const cfg = geminiConfig();
+  lastGeminiError = "";
+  if (!cfg.apiKey) {
+    lastGeminiError = "falta GEMINI_API_KEY en los secretos de Supabase";
+    return null;
+  }
+  const body: Record<string, unknown> = {
+    contents: [{ role: "user", parts: [{ text: prompt }] }],
+    generationConfig: { temperature: 0.2 },
+  };
+  if (cfg.grounding) {
+    body.tools = [{ google_search: {} }];
+  } else {
+    (body.generationConfig as Record<string, unknown>).responseMimeType = "application/json";
+  }
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cfg.model)}:generateContent`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-goog-api-key": cfg.apiKey },
+        body: JSON.stringify(body),
+        signal: ctrl.signal,
+      },
+    );
+    if (!res.ok) {
+      const detail = (await res.text()).slice(0, 300);
+      console.error("Gemini HTTP", res.status, detail);
+      lastGeminiError = `Gemini respondió HTTP ${res.status}` + (res.status === 400 || res.status === 403 ? " (revisa la API key)" : res.status === 429 ? " (cuota agotada por hoy)" : "");
+      return null;
+    }
+    // deno-lint-ignore no-explicit-any
+    const data: any = await res.json();
+    const cand = data?.candidates?.[0];
+    // deno-lint-ignore no-explicit-any
+    const text = (cand?.content?.parts ?? []).map((p: any) => p?.text ?? "").join("");
+    // deno-lint-ignore no-explicit-any
+    const chunks: any[] = cand?.groundingMetadata?.groundingChunks ?? [];
+    const sources: string[] = chunks.map((c) => c?.web?.uri).filter((u: unknown): u is string => typeof u === "string").slice(0, 12);
+    const sourceTitles: string[] = chunks.map((c) => c?.web?.title).filter((u: unknown): u is string => typeof u === "string").slice(0, 24);
+    if (!text) lastGeminiError = "Gemini no devolvió texto";
+    return text ? { text, sources, sourceTitles, model: cfg.model } : null;
+  } catch (e) {
+    console.error("Gemini error", String(e));
+    lastGeminiError = String(e).includes("abort") ? "Gemini tardó demasiado" : "error de red con Gemini";
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Extrae el primer objeto JSON de un texto (Gemini con búsqueda no garantiza JSON puro). */
+export function extractJson(text: string): Record<string, unknown> | null {
+  const cleaned = text.replace(/```json/gi, "```").replace(/```/g, "");
+  const start = cleaned.indexOf("{");
+  const end = cleaned.lastIndexOf("}");
+  if (start < 0 || end <= start) return null;
+  try {
+    const v = JSON.parse(cleaned.slice(start, end + 1));
+    return v && typeof v === "object" ? (v as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
+// ---------- forecast ----------
+// POST /functions/v1/forecast
+// Proyección de gastos de los próximos 6 meses para un modelo concreto y su kilometraje:
+// mantenciones que vencen según la pauta del fabricante y fallas típicas conocidas del modelo/motor.
+// Se cachea por modelo + tramo de 10.000 km, así que miles de usuarios con el mismo auto comparten una consulta.
+
+
+
+export const MAINTENANCE_KEYS = [
+  "oil_change", "air_filter", "cabin_filter", "fuel_filter", "spark_plugs", "brake_pads", "brake_discs", "brake_fluid",
+  "coolant_flush", "transmission_service", "timing_belt_kit", "timing_chain", "drive_belt", "battery", "tires",
+  "suspension", "clutch", "other",
+];
+
+export interface ForecastItem { key: string; name: string; probability: number; minClp: number; maxClp: number; reason: string }
+export interface ForecastOut {
+  maintenance: ForecastItem[];
+  knownIssues: ForecastItem[];
+  timingDrive: "chain" | "belt" | "unknown";
+  notes: string;
+  sources: string[];
+  source: "ai" | "none";
+  cached: boolean;
+}
+
+export function kmBucket(km: number): number {
+  return Math.floor(Math.max(0, km) / 10_000) * 10_000;
+}
+
+export function cacheKey(v: Vehicle, km: number, kmNext: number, history: boolean): string {
+  return [norm(v.make), norm(v.model), v.year ?? "", v.fuel, v.displacementL ?? "", kmBucket(km), Math.round(kmNext / 5000) * 5000, history ? 1 : 0].join("|");
+}
+
+export function buildPrompt(v: Vehicle, km: number, kmNext: number, history: boolean, region: string): string {
+  return `Eres un jefe de taller experto en el mercado automotriz chileno. Un comprador está evaluando este auto usado y quiere saber cuánto deberá invertir en los PRÓXIMOS 6 MESES.
+
+Vehículo: ${describeVehicle(v)}
+Kilometraje actual: ${Math.round(km)} km
+Kilómetros que recorrerá en 6 meses: ${Math.round(kmNext)} km
+¿Tiene historial de mantenciones comprobable?: ${history ? "sí" : "no (asume que lo vencido no se hizo)"}
+
+Entrega:
+1) "maintenance": mantenciones de la pauta del FABRICANTE para este modelo y motor que vencen entre ${Math.round(km)} y ${Math.round(km + kmNext)} km o por tiempo (o que probablemente estén vencidas si no hay historial). Indica si el motor usa cadena o correa de distribución.
+2) "known_issues": fallas típicas conocidas de ESTE modelo/motor alrededor de este kilometraje (foros, boletines técnicos, recalls), con la probabilidad de que ocurran en 6 meses.
+Costos totales (repuesto + mano de obra, con IVA) en CLP para un taller independiente de ${region}, Chile.
+
+Responde SOLO con JSON con esta forma exacta (máx. 8 mantenciones y 5 fallas):
+{"timing_drive":"chain|belt|unknown","maintenance":[{"key":"<una de: ${MAINTENANCE_KEYS.join(", ")}>","name":"<nombre corto>","probability":0.0,"min_clp":0,"max_clp":0,"reason":"<máx 120 caracteres>"}],"known_issues":[{"key":"other","name":"<falla>","probability":0.0,"min_clp":0,"max_clp":0,"reason":"<máx 120 caracteres>"}],"notes":"<máx 200 caracteres>"}`;
+}
+
+export function parseItems(raw: unknown, max: number, allowedKeys: string[] | null): ForecastItem[] {
+  if (!Array.isArray(raw)) return [];
+  const out: ForecastItem[] = [];
+  for (const r of raw) {
+    const o = (r ?? {}) as Record<string, unknown>;
+    let key = str(o.key, 40);
+    if (allowedKeys && !allowedKeys.includes(key)) key = "other";
+    const name = str(o.name, 80);
+    const p = Math.min(1, Math.max(0, num(o.probability) ?? 0));
+    const min = num(o.min_clp) ?? 0;
+    const max = num(o.max_clp) ?? 0;
+    if (!name || !(min > 0) || max < min || max > 20_000_000 || p <= 0) continue;
+    out.push({ key: key || "other", name, probability: Math.round(p * 100) / 100, minClp: clp(min), maxClp: clp(max), reason: str(o.reason, 160) });
+    if (out.length >= max) break;
+  }
+  return out;
+}
+
+const EMPTY: ForecastOut = { maintenance: [], knownIssues: [], timingDrive: "unknown", notes: "", sources: [], source: "none", cached: false };
+
+export async function handler(req: Request): Promise<Response> {
+  if (!authorized(req)) return json({ error: "No autorizado" }, 401);
+  const body = await readJson(req);
+  if (!body) return json({ error: "POST con JSON requerido" }, 400);
+  const vehicle = parseVehicle(body.vehicle);
+  const km = num(body.odometerKm);
+  if (!vehicle || km === null || km < 0 || km > 2_000_000) return json({ error: "vehicle y odometerKm requeridos" }, 400);
+  const kmNext = Math.min(60_000, Math.max(500, num(body.kmNext6m) ?? 7_500));
+  const history = body.hasServiceHistory === true;
+  const region = str(body.region, 40) || "Santiago";
+  const key = cacheKey(vehicle, km, kmNext, history);
+
+  const cached = await select<{ payload: ForecastOut }>("forecast_cache", { cache_key: `eq.${key}`, expires_at: `gt.${new Date().toISOString()}` });
+  if (cached.length > 0) return json({ ...cached[0].payload, cached: true });
+
+  const res = await askGemini(buildPrompt(vehicle, km, kmNext, history, region), 60_000);
+  const parsed = res ? extractJson(res.text) : null;
+  if (!res || !parsed) return json(EMPTY);
+
+  const td = str(parsed.timing_drive, 10);
+  const out: ForecastOut = {
+    maintenance: parseItems(parsed.maintenance, 8, MAINTENANCE_KEYS),
+    knownIssues: parseItems(parsed.known_issues, 5, null),
+    timingDrive: td === "chain" || td === "belt" ? td : "unknown",
+    notes: str(parsed.notes, 240),
+    sources: res.sources,
+    source: "ai",
+    cached: false,
+  };
+  if (out.maintenance.length + out.knownIssues.length > 0) {
+    await upsert("forecast_cache", [{
+      cache_key: key, payload: out, llm_model: res.model,
+      created_at: new Date().toISOString(), expires_at: new Date(Date.now() + 30 * 86_400_000).toISOString(),
+    }], "cache_key");
+  }
+  return json(out);
+}
+
+serve(handler);

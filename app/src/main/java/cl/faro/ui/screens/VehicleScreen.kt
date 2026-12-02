@@ -292,7 +292,7 @@ private fun VinLookupRows(l: VinLookup) {
         "GASOLINE" -> "Bencina"; "DIESEL" -> "Diésel"; "HYBRID" -> "Híbrido"; "ELECTRIC" -> "Eléctrico"; else -> null
     }
     val rows = listOf(
-        Triple("Marca", l.make, "make"),
+        Triple("Marca", VinLookup.display(l.make), "make"),
         Triple("Modelo", l.model, "model"),
         Triple("Versión", l.trim, "trim"),
         Triple("Año modelo", l.year?.toString(), "year"),
@@ -304,7 +304,7 @@ private fun VinLookupRows(l: VinLookup) {
         Triple("Transmisión", l.transmission, "transmission"),
         Triple("Tracción", l.drive, "drive"),
         Triple("Carrocería", l.bodyType, "bodyType"),
-        Triple("Fabricado en", l.plantCountry, "plantCountry"),
+        Triple("Fabricado en", VinLookup.display(l.plantCountry), "plantCountry"),
     ).filter { it.second != null }
     Spacer(Modifier.height(10.dp))
     rows.forEach { (label, value, field) ->
