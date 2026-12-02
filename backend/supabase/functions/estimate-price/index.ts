@@ -5,7 +5,7 @@
 //   3) Gemini con búsqueda web (una sola llamada por lote) → source "ai"
 //   4) Referencia local enviada por la app                 → source "reference"
 // Así cada combinación modelo+reparación se consulta a Gemini como máximo una vez al mes.
-import { askGemini, extractJson, geminiConfig } from "../_shared/gemini.ts";
+import { askGemini, extractJson, geminiConfig, lastGeminiError } from "../_shared/gemini.ts";
 import { inList, select, upsert } from "../_shared/db.ts";
 import { clp, describeVehicle, json, norm, num, parseVehicle, readJson, serve, str, type Vehicle, authorized } from "../_shared/util.ts";
 
@@ -173,7 +173,8 @@ export async function handler(req: Request): Promise<Response> {
       if (!sane(min, max, r)) continue;
       const p: PriceOut = {
         key: r.key, minClp: clp(min), maxClp: clp(max), laborHours: num(it.labor_hours),
-        parts: parseOffers(it.parts, r, res.sourceTitles), source: "ai",
+        // Sin búsqueda web las "ofertas" serían inventadas: no se muestran
+        parts: res.grounded ? parseOffers(it.parts, r, res.sourceTitles) : [], source: "ai",
         confidence: str(it.confidence, 10) || "media", notes: str(it.notes, 160), sources: res.sources, cached: false,
       };
       out.set(r.key, p);
@@ -198,7 +199,7 @@ export async function handler(req: Request): Promise<Response> {
       });
     }
   }
-  return json({ prices: repairs.map((r) => out.get(r.key)), llmModel: llmModel ?? geminiConfig().model });
+  return json({ prices: repairs.map((r) => out.get(r.key)), llmModel: llmModel ?? geminiConfig().model, aiStatus: lastGeminiError || "ok" });
 }
 
 serve(handler);

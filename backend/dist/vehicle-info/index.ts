@@ -196,6 +196,8 @@ export interface GeminiResult {
   /** Títulos de las páginas consultadas por la búsqueda (normalmente el dominio, p.ej. "autoplanet.cl"). */
   sourceTitles: string[];
   model: string;
+  /** true si la respuesta usó búsqueda en Google (necesario para ofrecer repuestos verificables). */
+  grounded: boolean;
 }
 
 /** Motivo del último fallo de Gemini (para mostrarlo en la app y diagnosticar sin leer logs). */
@@ -210,40 +212,39 @@ export function geminiConfig() {
   };
 }
 
-export async function askGemini(prompt: string, timeoutMs = 45_000): Promise<GeminiResult | null> {
-  const cfg = geminiConfig();
-  lastGeminiError = "";
-  if (!cfg.apiKey) {
-    lastGeminiError = "falta GEMINI_API_KEY en los secretos de Supabase";
-    return null;
-  }
+/** Modelos de respaldo, en orden, si el configurado no está disponible para esta llave (HTTP 404). */
+const FALLBACK_MODELS = ["gemini-3.5-flash", "gemini-3.6-flash", "gemini-3.1-flash-lite"];
+
+/** Combinación que funcionó la última vez (se recuerda mientras la función siga activa). */
+let working: { model: string; grounding: boolean } | null = null;
+
+/** Solo para tests: olvida la combinación recordada. */
+export function resetGeminiState(): void {
+  working = null;
+}
+
+type Attempt = { ok: true; result: GeminiResult } | { ok: false; status: number; detail: string };
+
+async function callOnce(prompt: string, model: string, grounding: boolean, apiKey: string, timeoutMs: number): Promise<Attempt> {
   const body: Record<string, unknown> = {
     contents: [{ role: "user", parts: [{ text: prompt }] }],
-    generationConfig: { temperature: 0.2 },
+    generationConfig: { temperature: 0.2 } as Record<string, unknown>,
   };
-  if (cfg.grounding) {
-    body.tools = [{ google_search: {} }];
-  } else {
-    (body.generationConfig as Record<string, unknown>).responseMimeType = "application/json";
-  }
+  if (grounding) body.tools = [{ google_search: {} }];
+  else (body.generationConfig as Record<string, unknown>).responseMimeType = "application/json";
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
     const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cfg.model)}:generateContent`,
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
       {
         method: "POST",
-        headers: { "content-type": "application/json", "x-goog-api-key": cfg.apiKey },
+        headers: { "content-type": "application/json", "x-goog-api-key": apiKey },
         body: JSON.stringify(body),
         signal: ctrl.signal,
       },
     );
-    if (!res.ok) {
-      const detail = (await res.text()).slice(0, 300);
-      console.error("Gemini HTTP", res.status, detail);
-      lastGeminiError = `Gemini respondió HTTP ${res.status}` + (res.status === 400 || res.status === 403 ? " (revisa la API key)" : res.status === 429 ? " (cuota agotada por hoy)" : "");
-      return null;
-    }
+    if (!res.ok) return { ok: false, status: res.status, detail: (await res.text()).slice(0, 300) };
     // deno-lint-ignore no-explicit-any
     const data: any = await res.json();
     const cand = data?.candidates?.[0];
@@ -253,15 +254,58 @@ export async function askGemini(prompt: string, timeoutMs = 45_000): Promise<Gem
     const chunks: any[] = cand?.groundingMetadata?.groundingChunks ?? [];
     const sources: string[] = chunks.map((c) => c?.web?.uri).filter((u: unknown): u is string => typeof u === "string").slice(0, 12);
     const sourceTitles: string[] = chunks.map((c) => c?.web?.title).filter((u: unknown): u is string => typeof u === "string").slice(0, 24);
-    if (!text) lastGeminiError = "Gemini no devolvió texto";
-    return text ? { text, sources, sourceTitles, model: cfg.model } : null;
+    if (!text) return { ok: false, status: 200, detail: "sin texto" };
+    return { ok: true, result: { text, sources, sourceTitles, model, grounded: grounding } };
   } catch (e) {
-    console.error("Gemini error", String(e));
-    lastGeminiError = String(e).includes("abort") ? "Gemini tardó demasiado" : "error de red con Gemini";
-    return null;
+    return { ok: false, status: String(e).includes("abort") ? 408 : 0, detail: String(e) };
   } finally {
     clearTimeout(timer);
   }
+}
+
+/**
+ * Pregunta a Gemini adaptándose a lo que permita la llave:
+ * - modelo no disponible (404) → prueba el siguiente de la lista;
+ * - búsqueda web no permitida en el plan (400/403) → reintenta sin búsqueda;
+ * - llave inválida o cuota agotada → se detiene e informa el motivo.
+ */
+export async function askGemini(prompt: string, timeoutMs = 45_000): Promise<GeminiResult | null> {
+  const cfg = geminiConfig();
+  lastGeminiError = "";
+  if (!cfg.apiKey) {
+    lastGeminiError = "falta GEMINI_API_KEY en los secretos de Supabase";
+    return null;
+  }
+  const plan: { model: string; grounding: boolean }[] = [];
+  if (working) plan.push(working);
+  for (const m of [cfg.model, ...FALLBACK_MODELS.filter((x) => x !== cfg.model)]) {
+    if (cfg.grounding) plan.push({ model: m, grounding: true });
+    plan.push({ model: m, grounding: false });
+  }
+  const skipModels = new Set<string>();
+  let tries = 0;
+  for (const step of plan) {
+    if (skipModels.has(step.model) || tries >= 5) continue;
+    if (working && step !== working && step.model === working.model && step.grounding === working.grounding) continue;
+    tries++;
+    const a = await callOnce(prompt, step.model, step.grounding, cfg.apiKey, timeoutMs);
+    if (a.ok) {
+      working = step;
+      return a.result;
+    }
+    console.error("Gemini", step.model, step.grounding ? "con búsqueda" : "sin búsqueda", a.status, a.detail);
+    if (step === working) working = null;
+    if (a.status === 404) { skipModels.add(step.model); continue; }
+    if (a.status === 429) { lastGeminiError = "cuota de Gemini agotada por hoy"; return null; }
+    if (/API key not valid|API_KEY_INVALID|PERMISSION_DENIED.*key/i.test(a.detail)) {
+      lastGeminiError = "la API key de Gemini no es válida"; return null;
+    }
+    if (a.status === 408) { lastGeminiError = "Gemini tardó demasiado"; return null; }
+    if ((a.status === 400 || a.status === 403) && step.grounding) continue; // reintenta sin búsqueda web
+    lastGeminiError = a.status ? `Gemini respondió HTTP ${a.status}` : "error de red con Gemini";
+  }
+  if (!lastGeminiError) lastGeminiError = "ningún modelo de Gemini está disponible para esta llave";
+  return null;
 }
 
 /** Extrae el primer objeto JSON de un texto (Gemini con búsqueda no garantiza JSON puro). */

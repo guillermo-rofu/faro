@@ -2,7 +2,7 @@
 // Guarda un resumen anónimo de la sesión de diagnóstico (solo con consentimiento explícito).
 // Es el dataset propio que, cruzado con cotizaciones y reparaciones confirmadas, entrenará el modelo.
 import { insert, upsert } from "../_shared/db.ts";
-import { json, num, parseVehicle, readJson, serve, str } from "../_shared/util.ts";
+import { json, num, parseVehicle, readJson, serve, str, authorized } from "../_shared/util.ts";
 
 const MAX_JSON = 40_000;
 
@@ -11,6 +11,7 @@ function strArray(v: unknown, max = 30): string[] {
 }
 
 export async function handler(req: Request): Promise<Response> {
+  if (!authorized(req)) return json({ error: "No autorizado" }, 401);
   const body = await readJson(req);
   if (!body) return json({ error: "POST con JSON requerido" }, 400);
   if (body.consent !== true) return json({ error: "Se requiere consentimiento explícito" }, 403);

@@ -2,14 +2,26 @@
 // Sin dependencias: funciona igual en Deno y en Node.
 import { env } from "./util.ts";
 
+/** Llave de servidor: la nueva "secret" (sb_secret_...) o la service_role antigua; Supabase entrega ambas como variables. */
+function serverKey(): string {
+  try {
+    const named = JSON.parse(env("SUPABASE_SECRET_KEYS", "{}")) as Record<string, string>;
+    const k = named["default"] ?? Object.values(named)[0];
+    if (typeof k === "string" && k) return k;
+  } catch { /* solo llaves antiguas */ }
+  return env("SUPABASE_SERVICE_ROLE_KEY");
+}
+
 function base(): { url: string; key: string } | null {
   const url = env("SUPABASE_URL");
-  const key = env("SUPABASE_SERVICE_ROLE_KEY");
+  const key = serverKey();
   return url && key ? { url: url.replace(/\/$/, ""), key } : null;
 }
 
 function headers(key: string, extra: Record<string, string> = {}): Record<string, string> {
-  return { apikey: key, authorization: `Bearer ${key}`, "content-type": "application/json", ...extra };
+  // Las llaves nuevas (sb_...) no son JWT: van solo en "apikey".
+  const auth: Record<string, string> = key.startsWith("sb_") ? {} : { authorization: `Bearer ${key}` };
+  return { apikey: key, ...auth, "content-type": "application/json", ...extra };
 }
 
 /** Lista para el operador in.(...) de PostgREST, con comillas para valores con | o comas. */

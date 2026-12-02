@@ -12,6 +12,9 @@ const tables: Record<string, Row[]> = {};
 let geminiCalls = 0;
 let geminiReply = "";
 let nhtsaReply: Record<string, string> = {};
+/** Simula qué modelos/planes acepta la llave: devuelve el status HTTP para (modelo, con búsqueda). */
+let geminiStatus: (model: string, grounded: boolean) => number = () => 200;
+const geminiAttempts: string[] = [];
 const seenUrls: string[] = [];
 const seenBodies: string[] = [];
 
@@ -35,6 +38,11 @@ globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) =>
     return new Response(JSON.stringify({ Results: [nhtsaReply] }), { status: 200 });
   }
   if (url.hostname.includes("generativelanguage")) {
+    const model = decodeURIComponent(url.pathname.split("/models/")[1].split(":")[0]);
+    const grounded = String(init?.body ?? "").includes("google_search");
+    geminiAttempts.push(`${model}${grounded ? "+web" : ""}`);
+    const st = geminiStatus(model, grounded);
+    if (st !== 200) return new Response(JSON.stringify({ error: { message: st === 404 ? "model not found" : "Search grounding is not supported" } }), { status: st });
     geminiCalls++;
     return new Response(JSON.stringify({
       candidates: [{
@@ -69,6 +77,7 @@ const price = await import("../supabase/functions/estimate-price/index.ts");
 const forecast = await import("../supabase/functions/forecast/index.ts");
 const ingest = await import("../supabase/functions/ingest-session/index.ts");
 const vinfo = await import("../supabase/functions/vehicle-info/index.ts");
+const gem = await import("../supabase/functions/_shared/gemini.ts");
 
 const post = (body: unknown) => new Request("https://x/fn", { method: "POST", body: JSON.stringify(body) });
 const vehicle = { make: "Hyundai", model: "Accent", year: 2014, fuel: "GASOLINE", displacementL: 1.6 };
@@ -80,6 +89,7 @@ const repairs = [
 beforeEach(() => {
   for (const k of Object.keys(tables)) delete tables[k];
   geminiCalls = 0; nhtsaReply = {}; seenUrls.length = 0; seenBodies.length = 0;
+  geminiStatus = () => 200; geminiAttempts.length = 0; gem.resetGeminiState();
 });
 
 test("precio: Gemini con JSON entre fences + caché en la segunda llamada", async () => {
@@ -261,4 +271,37 @@ test("repuestos: ofertas de tiendas chilenas validadas (URL real, precio coheren
   const again = await (await price.handler(post({ vehicle, repairs: [repairs[0]] }))).json();
   assert.equal(again.prices[0].cached, true);
   assert.equal(again.prices[0].parts.length, 3, "las ofertas vuelven desde la caché");
+});
+
+test("Gemini: llave nueva sin acceso a 2.5 ni búsqueda gratis → cae a 3.5 sin búsqueda y oculta las ofertas", async () => {
+  geminiStatus = (model, grounded) => (model.startsWith("gemini-2.5") ? 404 : grounded ? 400 : 200);
+  geminiReply = JSON.stringify({ prices: [{ key: "alternator", min_clp: 180000, max_clp: 390000, confidence: "media",
+    parts: [{ name: "Alternador", price_clp: 189990, store: "Mercado Libre", url: "https://articulo.mercadolibre.cl/MLC-1" }] }] });
+  const r = await (await price.handler(post({ vehicle, repairs: [repairs[0]] }))).json();
+  assert.equal(r.prices[0].source, "ai");
+  assert.equal(r.prices[0].parts.length, 0, "sin búsqueda web no se muestran ofertas");
+  assert.deepEqual(geminiAttempts, ["gemini-2.5-flash+web", "gemini-3.5-flash+web", "gemini-3.5-flash"]);
+  geminiAttempts.length = 0;
+  await price.handler(post({ vehicle, repairs: [{ key: "battery", name: "Batería", refMin: 80000, refMax: 200000 }] }));
+  assert.deepEqual(geminiAttempts, ["gemini-3.5-flash"], "recuerda la combinación que funcionó");
+});
+
+test("Gemini: llave inválida se informa sin seguir intentando", async () => {
+  geminiStatus = () => 400;
+  const orig = globalThis.fetch;
+  globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    if (String(input).includes("generativelanguage")) {
+      geminiAttempts.push("x");
+      return new Response(JSON.stringify({ error: { message: "API key not valid. Please pass a valid API key." } }), { status: 400 });
+    }
+    return orig(input, init);
+  }) as typeof fetch;
+  try {
+    nhtsaReply = { Make: "KIA" };
+    const r = await (await vinfo.handler(post({ vin: "KNAC481CPR5173236", refresh: true }))).json();
+    assert.match(r.aiStatus, /API key de Gemini no es válida/);
+    assert.equal(geminiAttempts.length, 1);
+  } finally {
+    globalThis.fetch = orig;
+  }
 });

@@ -13,6 +13,26 @@ export function serve(handler: (r: Request) => Promise<Response>): void {
   if (typeof Deno !== "undefined") Deno.serve(handler);
 }
 
+/**
+ * Solo la app de Faro puede llamar a las funciones: debe enviar la llave pública del proyecto
+ * (publishable "sb_publishable_..." o la anon antigua) en el header "apikey".
+ * Necesario porque el chequeo automático de Supabase ("Verify JWT") se desactiva para usar las llaves nuevas.
+ */
+export function authorized(req: Request): boolean {
+  const allowed = new Set<string>();
+  const anon = env("SUPABASE_ANON_KEY");
+  if (anon) allowed.add(anon);
+  try {
+    const named = JSON.parse(env("SUPABASE_PUBLISHABLE_KEYS", "{}")) as Record<string, string>;
+    for (const v of Object.values(named)) if (typeof v === "string" && v) allowed.add(v);
+  } catch { /* sin llaves nuevas */ }
+  const extra = env("FARO_APP_KEY");
+  if (extra) allowed.add(extra);
+  if (allowed.size === 0) return true; // entorno local / tests
+  const key = req.headers.get("apikey") ?? (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
+  return allowed.has(key);
+}
+
 export function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,

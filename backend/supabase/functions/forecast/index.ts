@@ -4,7 +4,7 @@
 // Se cachea por modelo + tramo de 10.000 km, así que miles de usuarios con el mismo auto comparten una consulta.
 import { askGemini, extractJson } from "../_shared/gemini.ts";
 import { select, upsert } from "../_shared/db.ts";
-import { clp, describeVehicle, json, norm, num, parseVehicle, readJson, serve, str, type Vehicle } from "../_shared/util.ts";
+import { clp, describeVehicle, json, norm, num, parseVehicle, readJson, serve, str, type Vehicle, authorized } from "../_shared/util.ts";
 
 export const MAINTENANCE_KEYS = [
   "oil_change", "air_filter", "cabin_filter", "fuel_filter", "spark_plugs", "brake_pads", "brake_discs", "brake_fluid",
@@ -69,6 +69,7 @@ export function parseItems(raw: unknown, max: number, allowedKeys: string[] | nu
 const EMPTY: ForecastOut = { maintenance: [], knownIssues: [], timingDrive: "unknown", notes: "", sources: [], source: "none", cached: false };
 
 export async function handler(req: Request): Promise<Response> {
+  if (!authorized(req)) return json({ error: "No autorizado" }, 401);
   const body = await readJson(req);
   if (!body) return json({ error: "POST con JSON requerido" }, 400);
   const vehicle = parseVehicle(body.vehicle);
