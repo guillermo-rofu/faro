@@ -123,6 +123,9 @@ object ForecastEngine {
             }
         if (input.analysis == null) notes += "Escanea el auto con el KW905 para sumar las fallas que tenga hoy."
 
+        // Distribución: la proyección del backend manda; si no, la ficha del VIN
+        val timingDrive = input.cloud?.timingDrive?.takeIf { it != "unknown" } ?: p.timingDrive
+
         // 2) Mantenciones según pauta genérica
         val local = mutableListOf<ForecastLine>()
         for (r in rules) {
@@ -146,7 +149,7 @@ object ForecastEngine {
                 reason = "Sin historial: se recomienda cada ${r.intervalMonths / 12} años"
             }
             if (r.key == "timing_belt_kit" && prob > 0) {
-                when (input.cloud?.timingDrive) {
+                when (timingDrive) {
                     "chain" -> continue                     // motor con cadena: no aplica
                     "belt" -> Unit
                     else -> { prob *= 0.5; reason += " (si el motor usa correa)" }
@@ -171,14 +174,14 @@ object ForecastEngine {
                 lines += ForecastLine(c.key, ForecastCategory.MAINTENANCE, c.name, round2(c.probability), c.minClp, c.maxClp, c.reason, PriceSource.AI)
             }
             // La pauta genérica solo agrega lo claramente vencido que la IA no mencionó
-            lines += local.filter { it.key !in cloudKeys && it.probability >= 0.85 && !(it.key == "timing_belt_kit" && cloud.timingDrive == "chain") }
-            when (cloud.timingDrive) {
-                "chain" -> notes += "Este motor usa cadena de distribución (no requiere cambio periódico de correa)."
-                "belt" -> notes += "Este motor usa correa de distribución: su cambio es crítico; si se corta puede dañar el motor."
-            }
+            lines += local.filter { it.key !in cloudKeys && it.probability >= 0.85 && !(it.key == "timing_belt_kit" && timingDrive == "chain") }
         } else {
             lines += local
             notes += if (cloud == null) "Pauta genérica: conéctate para usar la pauta del fabricante y fallas típicas del modelo." else "No se encontró pauta específica; se usa la pauta genérica."
+        }
+        when (timingDrive) {
+            "chain" -> notes += "Este motor usa cadena de distribución (no requiere cambio periódico de correa)."
+            "belt" -> notes += "Este motor usa correa de distribución: su cambio es crítico; si se corta puede dañar el motor."
         }
         cloud?.knownIssues?.forEach { c ->
             lines += ForecastLine(c.key, ForecastCategory.KNOWN_ISSUE, c.name, round2(c.probability), c.minClp, c.maxClp, c.reason, PriceSource.AI)

@@ -35,6 +35,11 @@ data class VehicleProfile(
     val fuel: FuelType = FuelType.GASOLINE,
     val aspiration: Aspiration = Aspiration.NATURAL,
     val userConfirmed: Boolean = false,
+    // Completados desde la ficha del VIN (NHTSA / IA)
+    val trim: String = "",
+    val engine: String = "",
+    val transmission: String = "",
+    val timingDrive: String = "unknown",   // chain | belt | unknown
 ) {
     val displayName: String
         get() = listOf(make, model, if (year > 0) year.toString() else "").filter { it.isNotBlank() }.joinToString(" ")

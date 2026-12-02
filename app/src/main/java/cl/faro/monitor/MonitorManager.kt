@@ -28,6 +28,7 @@ import cl.faro.vehicle.RangeProfile
 import cl.faro.vehicle.RangeProfileFactory
 import cl.faro.vehicle.VehicleProfile
 import cl.faro.vehicle.VinDecoder
+import cl.faro.vehicle.VinLookup
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -67,6 +68,9 @@ data class UiState(
     val prices: Map<String, MarketPrice> = emptyMap(),
     val forecast: ForecastResult? = null,
     val forecastLoading: Boolean = false,
+    val vinLookup: VinLookup? = null,
+    val vinLookupLoading: Boolean = false,
+    val vinLookupMessage: String = "",
 ) {
     /** Kilometraje: computador del motor (PID A6) si existe; si no, el del tablero ingresado por el usuario. */
     fun mileage(currentYear: Int): MileageReport =
@@ -221,6 +225,42 @@ object MonitorManager {
         val current = _state.value.profile
         if (current.vin == info.vin && current.userConfirmed) return
         setProfile(VinDecoder.toProfile(info, current))
+        lookupVin(info.vin)
+    }
+
+    /** VIN escrito a mano en la pantalla Vehículo: decodifica, guarda y busca su ficha. */
+    fun searchVin(vin: String) {
+        val info = VinDecoder.decode(vin, currentYear())
+        if (!info.valid) return
+        setProfile(VinDecoder.toProfile(info, _state.value.profile))
+        lookupVin(info.vin)
+    }
+
+    /** Ficha técnica desde el VIN (NHTSA + Gemini) para completar modelo, motor, combustible y distribución. */
+    fun lookupVin(vin: String) {
+        if (!cloud.enabled || vin.length != 17 || _state.value.vinLookupLoading) return
+        _state.update { it.copy(vinLookupLoading = true, vinLookupMessage = "") }
+        scope.launch(Dispatchers.IO) {
+            try {
+                val p = _state.value.profile
+                val lookup = cloud.vehicleInfo(vin, p.make, p.year.takeIf { it > 0 })
+                if (lookup == null) {
+                    _state.update { it.copy(vinLookupMessage = "No se encontró la ficha de este VIN. Completa los datos a mano.") }
+                    return@launch
+                }
+                val current = _state.value.profile
+                if (current.vin.isBlank() || current.vin == vin) setProfile(lookup.applyTo(current.copy(vin = vin)))
+                _state.update {
+                    it.copy(
+                        vinLookup = lookup,
+                        vinLookupMessage = if (lookup.isElectric) "Auto eléctrico: el diagnóstico de motor no aplica." else "",
+                    )
+                }
+                analyze()
+            } finally {
+                _state.update { it.copy(vinLookupLoading = false) }
+            }
+        }
     }
 
     private suspend fun runSession(t: ObdTransport) {

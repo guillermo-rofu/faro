@@ -15,6 +15,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -36,9 +37,11 @@ import cl.faro.monitor.MonitorManager
 import cl.faro.monitor.UiState
 import cl.faro.obd.Sensor
 import cl.faro.purchase.MileageCheck
+import cl.faro.ui.components.Pill
 import cl.faro.ui.components.SectionCard
 import cl.faro.ui.components.Sparkline
 import cl.faro.ui.theme.Accent
+import cl.faro.ui.theme.Accent2
 import cl.faro.ui.theme.Crit
 import cl.faro.ui.theme.Ok
 import cl.faro.ui.theme.TextMuted
@@ -46,6 +49,7 @@ import cl.faro.ui.theme.scoreColor
 import cl.faro.vehicle.Aspiration
 import cl.faro.vehicle.FuelType
 import cl.faro.vehicle.VinDecoder
+import cl.faro.vehicle.VinLookup
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -112,6 +116,29 @@ fun VehicleScreen(state: UiState) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(make, { make = it; saved = false }, label = { Text("Marca") }, singleLine = true, modifier = Modifier.weight(1f))
                     OutlinedTextField(model, { model = it; saved = false }, label = { Text("Modelo") }, singleLine = true, modifier = Modifier.weight(1f))
+                }
+            }
+        }
+        item {
+            SectionCard(title = "Ficha desde el VIN") {
+                if (!state.cloudEnabled) {
+                    Text("Activa el backend para completar la ficha automáticamente desde el VIN.", style = MaterialTheme.typography.bodySmall, color = TextMuted)
+                } else {
+                    Text(
+                        "Registro oficial NHTSA y, para lo que falte, IA con búsqueda web. Solo se envía el patrón del VIN, nunca su número de serie.",
+                        style = MaterialTheme.typography.bodySmall, color = TextMuted,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedButton(
+                        onClick = { MonitorManager.searchVin(vin) },
+                        enabled = info?.valid == true && !state.vinLookupLoading,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text(if (state.vinLookupLoading) "Buscando ficha…" else "Completar datos con el VIN") }
+                    if (state.vinLookupLoading) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp), color = Accent)
+                    if (state.vinLookupMessage.isNotBlank()) {
+                        Text(state.vinLookupMessage, style = MaterialTheme.typography.bodySmall, color = Crit, modifier = Modifier.padding(top = 6.dp))
+                    }
+                    state.vinLookup?.let { VinLookupRows(it) }
                 }
             }
         }
@@ -256,5 +283,52 @@ fun VehicleScreen(state: UiState) {
             }
         }
         item { Spacer(Modifier.height(8.dp)) }
+    }
+}
+
+@Composable
+private fun VinLookupRows(l: VinLookup) {
+    val fuelLabel = when (l.fuel) {
+        "GASOLINE" -> "Bencina"; "DIESEL" -> "Diésel"; "HYBRID" -> "Híbrido"; "ELECTRIC" -> "Eléctrico"; else -> null
+    }
+    val rows = listOf(
+        Triple("Marca", l.make, "make"),
+        Triple("Modelo", l.model, "model"),
+        Triple("Versión", l.trim, "trim"),
+        Triple("Año modelo", l.year?.toString(), "year"),
+        Triple("Motor", l.engine, "engine"),
+        Triple("Cilindrada", l.displacementL?.let { "%.1f L".format(Locale.US, it) }, "displacementL"),
+        Triple("Cilindros", l.cylinders?.toString(), "cylinders"),
+        Triple("Combustible", fuelLabel, "fuel"),
+        Triple("Turbo", l.turbo?.let { if (it) "Sí" else "No" }, "turbo"),
+        Triple("Transmisión", l.transmission, "transmission"),
+        Triple("Tracción", l.drive, "drive"),
+        Triple("Carrocería", l.bodyType, "bodyType"),
+        Triple("Fabricado en", l.plantCountry, "plantCountry"),
+    ).filter { it.second != null }
+    Spacer(Modifier.height(10.dp))
+    rows.forEach { (label, value, field) ->
+        Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(label, style = MaterialTheme.typography.bodySmall, color = TextMuted, modifier = Modifier.width(110.dp))
+            Text(value!!, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+            when (l.sourceOf(field)) {
+                "nhtsa" -> Pill("Oficial", Ok)
+                "ai" -> Pill("IA", Accent2)
+            }
+        }
+    }
+    val dist = when (l.timingDrive) { "chain" -> "Cadena"; "belt" -> "Correa"; else -> null }
+    if (dist != null) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Distribución", style = MaterialTheme.typography.bodySmall, color = TextMuted, modifier = Modifier.width(110.dp))
+            Text(dist, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+            Pill("IA", Accent2)
+        }
+    }
+    if (l.fieldSources.values.any { it == "ai" }) {
+        Text(
+            "Los datos marcados IA (confianza ${l.aiConfidence ?: "baja"}) son una sugerencia: revísalos y corrige abajo si algo no calza.",
+            style = MaterialTheme.typography.bodySmall, color = TextMuted, modifier = Modifier.padding(top = 6.dp),
+        )
     }
 }

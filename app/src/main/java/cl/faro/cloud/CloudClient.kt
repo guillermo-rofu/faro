@@ -11,6 +11,7 @@ import cl.faro.obd.Sensor
 import cl.faro.purchase.CloudForecast
 import cl.faro.purchase.CloudForecastItem
 import cl.faro.vehicle.VehicleProfile
+import cl.faro.vehicle.VinLookup
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -98,6 +99,17 @@ class CloudClient(private val baseUrl: String, private val anonKey: String) {
         return parseForecast(res)
     }
 
+    /** Ficha técnica desde el VIN (NHTSA + Gemini). El backend solo usa el patrón del VIN, nunca el número de serie. */
+    fun vehicleInfo(vin: String, hintMake: String = "", hintYear: Int? = null): VinLookup? {
+        if (vin.length != 17) return null
+        val body = buildJsonObject {
+            put("vin", vin.uppercase())
+            if (hintMake.isNotBlank()) put("hintMake", hintMake)
+            hintYear?.let { put("hintYear", it) }
+        }
+        return call("vehicle-info", body, 60_000)?.let { parseVehicleInfo(it) }
+    }
+
     fun ingest(profile: VehicleProfile, input: AnalysisInput, result: AnalysisResult, odometerKm: Int?, odometerSource: String, appVersion: String): Boolean {
         if (profile.vin.length != 17) return false
         val body = buildJsonObject {
@@ -145,6 +157,23 @@ class CloudClient(private val baseUrl: String, private val anonKey: String) {
                 if (key.isBlank() || min <= 0 || max < min) null
                 else MarketPrice(key, min, max, source, o.str("confidence"), o.str("notes"), o.strList("sources"))
             }.associateBy { it.key }
+        }
+
+        fun parseVehicleInfo(res: JsonObject): VinLookup? {
+            fun s(k: String) = res.str(k).takeIf { it.isNotBlank() }
+            fun i(k: String) = (res[k] as? JsonPrimitive)?.let { it.longOrNull ?: it.doubleOrNull?.toLong() }?.toInt()
+            fun d(k: String) = (res[k] as? JsonPrimitive)?.doubleOrNull
+            val sources = (res["fieldSources"] as? JsonObject)?.mapNotNull { (k, v) ->
+                (v as? JsonPrimitive)?.takeIf { it.isString }?.content?.let { k to it }
+            }?.toMap() ?: emptyMap()
+            val info = VinLookup(
+                make = s("make"), model = s("model"), trim = s("trim"), year = i("year"), bodyType = s("bodyType"),
+                engine = s("engine"), displacementL = d("displacementL"), cylinders = i("cylinders"), fuel = s("fuel"),
+                turbo = (res["turbo"] as? JsonPrimitive)?.booleanOrNull, transmission = s("transmission"), drive = s("drive"),
+                timingDrive = s("timingDrive") ?: "unknown", plantCountry = s("plantCountry"), fieldSources = sources,
+                aiConfidence = s("aiConfidence"), sources = res.strList("sources"),
+            )
+            return info.takeIf { it.hasAnyData }
         }
 
         fun parseForecast(res: JsonObject): CloudForecast? {
