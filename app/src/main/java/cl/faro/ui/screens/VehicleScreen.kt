@@ -37,6 +37,7 @@ import cl.faro.monitor.MonitorManager
 import cl.faro.monitor.UiState
 import cl.faro.obd.Sensor
 import cl.faro.purchase.MileageCheck
+import cl.faro.ui.components.CarIllustration
 import cl.faro.ui.components.Pill
 import cl.faro.ui.components.SectionCard
 import cl.faro.ui.components.Sparkline
@@ -47,6 +48,7 @@ import cl.faro.ui.theme.Ok
 import cl.faro.ui.theme.TextMuted
 import cl.faro.ui.theme.scoreColor
 import cl.faro.vehicle.Aspiration
+import cl.faro.vehicle.BodyStyle
 import cl.faro.vehicle.FuelType
 import cl.faro.vehicle.VinDecoder
 import cl.faro.vehicle.VinLookup
@@ -85,6 +87,23 @@ fun VehicleScreen(state: UiState) {
                 )
             }
         }
+        item { Column {
+            CarIllustration(
+                BodyStyle.fromCode(p.bodyStyle),
+                Modifier.fillMaxWidth().height(120.dp),
+            )
+            if (p.bodyStyle.isNotBlank() || p.identifiedBy == "padron" || p.identifiedBy == "catalogo") {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
+                    BodyStyle.fromCode(p.bodyStyle)?.let { Pill(it.label, Accent) }
+                    when (p.identifiedBy) {
+                        "padron" -> Pill("Confirmado con padrón", Ok)
+                        "catalogo" -> Pill("Catálogo oficial", Ok)
+                        else -> {}
+                    }
+                }
+            }
+        } }
+        item { PadronCard(state.padron) }
         item {
             SectionCard(title = "Identificación") {
                 OutlinedTextField(

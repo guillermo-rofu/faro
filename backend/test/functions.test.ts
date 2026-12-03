@@ -27,6 +27,7 @@ function matches(row: Row, k: string, v: string): boolean {
   if (v.startsWith("in.")) return parseIn(v).includes(String(row[k]));
   if (v.startsWith("gt.")) return String(row[k]) > v.slice(3);
   if (v.startsWith("gte.")) return Number(row[k]) >= Number(v.slice(4));
+  if (v.startsWith("ilike.")) return String(row[k]).toLowerCase() === v.slice(6).toLowerCase();
   return true;
 }
 
@@ -42,7 +43,10 @@ globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) =>
     const grounded = String(init?.body ?? "").includes("google_search");
     geminiAttempts.push(`${model}${grounded ? "+web" : ""}`);
     const st = geminiStatus(model, grounded);
-    if (st !== 200) return new Response(JSON.stringify({ error: { message: st === 404 ? "model not found" : "Search grounding is not supported" } }), { status: st });
+    if (st !== 200) {
+      const message = st === 404 ? "model not found" : st === 429 ? "Quota exceeded for metric: grounding requests, limit: 0" : "Search grounding is not supported";
+      return new Response(JSON.stringify({ error: { message } }), { status: st });
+    }
     geminiCalls++;
     return new Response(JSON.stringify({
       candidates: [{
@@ -55,6 +59,31 @@ globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) =>
     }), { status: 200 });
   }
   const table = url.pathname.replace("/rest/v1/", "");
+  if (table === "rpc/buscar_modelos") {
+    const a = JSON.parse(String(init?.body));
+    const words = String(a.p_texto).toLowerCase().split(/\s+/);
+    const rows = (tables.catalogo_vehiculos ?? [])
+      .filter((r) => !a.p_marca || String(r.marca).toLowerCase() === String(a.p_marca).toLowerCase())
+      .map((r) => ({ ...r, puntaje: words.filter((w) => String(r.version).toLowerCase().includes(w)).length / words.length }))
+      .filter((r) => r.puntaje > 0).sort((x, y) => y.puntaje - x.puntaje).slice(0, a.p_limite);
+    return new Response(JSON.stringify(rows), { status: 200 });
+  }
+  if (table === "rpc/votar_vin_patron") {
+    const a = JSON.parse(String(init?.body));
+    tables.votos ??= [];
+    const ex = tables.votos.find((v) => v.vin_pattern === a.p_pattern && v.catalogo_id === a.p_catalogo_id);
+    if (ex) ex.votos = Number(ex.votos) + 1;
+    else tables.votos.push({ vin_pattern: a.p_pattern, catalogo_id: a.p_catalogo_id, anio: a.p_anio, votos: 1 });
+    return new Response("", { status: 200 });
+  }
+  if (table === "vin_patrones") {
+    const p = url.searchParams.get("vin_pattern")!.slice(3);
+    const vs = (tables.votos ?? []).filter((v) => v.vin_pattern === p).sort((x, y) => Number(y.votos) - Number(x.votos));
+    if (!vs.length) return new Response("[]", { status: 200 });
+    const total = vs.reduce((n, v) => n + Number(v.votos), 0);
+    const w = vs[0];
+    return new Response(JSON.stringify([{ ...w, total, confirmado: Number(w.votos) >= 2 && Number(w.votos) / total >= 0.75 }]), { status: 200 });
+  }
   tables[table] ??= [];
   if (!init?.method || init.method === "GET") {
     let rows = tables[table];
@@ -78,6 +107,8 @@ const forecast = await import("../supabase/functions/forecast/index.ts");
 const ingest = await import("../supabase/functions/ingest-session/index.ts");
 const vinfo = await import("../supabase/functions/vehicle-info/index.ts");
 const gem = await import("../supabase/functions/_shared/gemini.ts");
+const vcat = await import("../supabase/functions/vehicle-catalog/index.ts");
+const cat = await import("../supabase/functions/_shared/catalog.ts");
 
 const post = (body: unknown) => new Request("https://x/fn", { method: "POST", body: JSON.stringify(body) });
 const vehicle = { make: "Hyundai", model: "Accent", year: 2014, fuel: "GASOLINE", displacementL: 1.6 };
@@ -214,7 +245,7 @@ test("seguridad: con llaves configuradas, solo la app (apikey correcta) puede ll
 });
 
 test("bundles de un solo archivo (para el editor web) se comportan igual", async () => {
-  for (const fn of ["estimate-price", "forecast", "ingest-session", "vehicle-info"]) {
+  for (const fn of ["estimate-price", "forecast", "ingest-session", "vehicle-info", "vehicle-catalog"]) {
     const m = await import(`../dist/${fn}/index.ts`);
     assert.ok([400, 403].includes((await m.handler(post({}))).status), fn);
   }
@@ -304,4 +335,124 @@ test("Gemini: llave inválida se informa sin seguir intentando", async () => {
   } finally {
     globalThis.fetch = orig;
   }
+});
+
+test("Gemini: cupo cero para la búsqueda web (429 limit: 0) → sigue sin búsqueda, no se rinde", async () => {
+  geminiStatus = (model, grounded) => (model.startsWith("gemini-2.5") ? 404 : grounded ? 429 : 200);
+  nhtsaReply = { Make: "KIA", ModelYear: "1994" };
+  geminiReply = JSON.stringify({ model: "Niro", year: 2024, displacement_l: 1.6, fuel: "HYBRID", turbo: false, confidence: "media" });
+  const r = await (await vinfo.handler(post({ vin: "KNAC481CPR5173236", refresh: true }))).json();
+  assert.equal(r.aiStatus, "ok");
+  assert.equal(r.model, "Niro");
+  assert.deepEqual(geminiAttempts, ["gemini-2.5-flash+web", "gemini-3.5-flash+web", "gemini-3.5-flash"]);
+});
+
+test("Gemini: cuota diaria realmente agotada (429 sin búsqueda) se informa", async () => {
+  geminiStatus = () => 429;
+  process.env.GEMINI_GROUNDING = "false";
+  try {
+    const orig = globalThis.fetch;
+    globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+      if (String(input).includes("generativelanguage")) {
+        return new Response(JSON.stringify({ error: { message: "Quota exceeded for metric: requests per day, limit: 20" } }), { status: 429 });
+      }
+      return orig(input, init);
+    }) as typeof fetch;
+    try {
+      nhtsaReply = { Make: "KIA" };
+      const r = await (await vinfo.handler(post({ vin: "KNAC481CPR5173236", refresh: true }))).json();
+      assert.match(r.aiStatus, /cuota de Gemini agotada/);
+    } finally {
+      globalThis.fetch = orig;
+    }
+  } finally {
+    delete process.env.GEMINI_GROUNDING;
+  }
+});
+
+test("Gemini 3: pide razonamiento bajo y, si el modelo no lo acepta, reintenta sin ese ajuste", async () => {
+  process.env.GEMINI_MODEL = "gemini-3.5-flash";
+  process.env.GEMINI_GROUNDING = "false";
+  const bodies: string[] = [];
+  const orig = globalThis.fetch;
+  globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    if (String(input).includes("generativelanguage")) {
+      const b = String(init?.body ?? "");
+      bodies.push(b);
+      if (b.includes("thinkingConfig")) return new Response(JSON.stringify({ error: { message: "Invalid JSON payload: unknown field thinkingConfig" } }), { status: 400 });
+      return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ model: "Montero", confidence: "media" }) }] } }] }), { status: 200 });
+    }
+    return orig(input, init);
+  }) as typeof fetch;
+  try {
+    nhtsaReply = { ModelYear: "2015" };
+    const r = await (await vinfo.handler(post({ vin: "JMBMYV88WFJ400265", hintMake: "Mitsubishi", refresh: true }))).json();
+    assert.equal(r.model, "Montero");
+    assert.ok(bodies[0].includes("\"thinkingLevel\":\"low\""));
+    assert.ok(!bodies[1].includes("thinkingConfig"));
+  } finally {
+    globalThis.fetch = orig;
+    delete process.env.GEMINI_MODEL; delete process.env.GEMINI_GROUNDING;
+  }
+});
+
+const montero = [
+  { id: 9912, marca: "Mitsubishi", modelo_familia: "Montero", version: "Montero 3,2 DID 4x4 T/A", carroceria_faro: "4x4", combustible: "DIESEL", cilindrada_l: 3.2, transmision: "Automática", traccion: "4x4", turbo: "true", anio_homologacion: 2015 },
+  { id: 9913, marca: "Mitsubishi", modelo_familia: "Montero", version: "Montero 3,8 V6 4x4", carroceria_faro: "4x4", combustible: "GASOLINE", cilindrada_l: 3.8, transmision: "Automática", traccion: "4x4", turbo: "", anio_homologacion: 2012 },
+  { id: 9001, marca: "Mitsubishi", modelo_familia: "L200", version: "L200 2,4 DID Katana 4x4", carroceria_faro: "Pickup", combustible: "DIESEL", cilindrada_l: 2.4, transmision: "Manual", traccion: "4x4", turbo: "true", anio_homologacion: 2016 },
+  { id: 9002, marca: "Mitsubishi", modelo_familia: "Montero Sport", version: "Montero Sport 2,4 DID", carroceria_faro: "SUV", combustible: "DIESEL", cilindrada_l: 2.4, transmision: "Automática", traccion: "4x4", turbo: "true", anio_homologacion: 2017 },
+];
+
+test("catálogo: busca la versión desde el texto del padrón y valida la entrada", async () => {
+  tables.catalogo_vehiculos = structuredClone(montero);
+  const r = await (await vcat.handler(post({ action: "search", make: "MITSUBISHI", text: "MONTERO 3,2 DID 4X4", year: 2015 }))).json();
+  assert.equal(r.candidates[0].catalogoId, 9912);
+  assert.equal(r.candidates[0].bodyStyle, "4x4");
+  assert.equal(r.candidates[0].displacementL, 3.2);
+  assert.equal((await vcat.handler(post({ action: "search" }))).status, 400);
+  assert.equal((await vcat.handler(post({ action: "otra" }))).status, 400);
+});
+
+test("VIN aprendido: 2 padrones confirman el patrón y el próximo auto igual sale del catálogo, sin número de serie", async () => {
+  tables.catalogo_vehiculos = structuredClone(montero);
+  const vote = (vin: string, id = 9912) => vcat.handler(post({ action: "confirm", vinPattern: vin, catalogoId: id, year: 2015 }));
+  assert.equal((await vote("JMBMYV88WFJ400265".slice(0, 11), 99999)).status, 404, "versión inexistente");
+  assert.equal((await vote("JMBMYV8")).status, 400, "patrón corto");
+  const first = await (await vote("JMBMYV88WFJ")).json();
+  assert.equal(first.confirmed, false, "un solo padrón no basta");
+  const second = await (await vote("JMBMYV88WFJ")).json();
+  assert.equal(second.confirmed, true);
+
+  nhtsaReply = { Make: "MITSUBISHI", ModelYear: "2015" };
+  geminiReply = JSON.stringify({ cylinders: 4, timing_drive: "chain", confidence: "media" });
+  const r = await (await vinfo.handler(post({ vin: "JMBMYV88WFJ123456" }))).json();
+  assert.equal(r.make, "Mitsubishi");
+  assert.equal(r.model, "Montero");
+  assert.equal(r.fieldSources.model, "catalogo");
+  assert.equal(r.year, 2015);
+  assert.equal(r.displacementL, 3.2);
+  assert.equal(r.fuel, "DIESEL");
+  assert.equal(r.bodyStyle, "4x4");
+  assert.equal(r.catalogoId, 9912);
+  assert.equal(r.cylinders, 4, "Gemini completa lo que el catálogo no trae");
+  assert.ok(![...seenUrls, ...seenBodies].some((x) => x.includes("123456")));
+});
+
+test("VIN sin padrones: Gemini elige de la lista cerrada del catálogo y la carrocería sale del catálogo", async () => {
+  tables.catalogo_vehiculos = structuredClone(montero);
+  nhtsaReply = { Make: "MITSUBISHI", ModelYear: "2016" };
+  geminiReply = JSON.stringify({ model: "Pajero / Montero Sport", year: 2016, fuel: "DIESEL", confidence: "media", timing_drive: "belt" });
+  const r = await (await vinfo.handler(post({ vin: "MMBGUKS10GH000001" }))).json();
+  assert.ok(seenBodies.some((b) => b.includes("Montero Sport") && b.includes("L200")), "la lista va en el prompt");
+  assert.equal(r.model, "Montero Sport", "normalizado al nombre del catálogo");
+  assert.equal(r.bodyStyle, "SUV");
+  assert.equal(r.catalogoId, null);
+});
+
+test("carrocería y modelo desde texto libre", () => {
+  assert.equal(cat.bodyStyleFromText("Sport Utility Vehicle (SUV)/Multi-Purpose Vehicle (MPV)"), "SUV");
+  assert.equal(cat.bodyStyleFromText("Pickup"), "Pickup");
+  assert.equal(cat.bodyStyleFromText("Sedan/Saloon"), "Sedan");
+  assert.equal(cat.matchFamily("ACCENT RB", ["Accent", "Elantra"]), "Accent");
+  assert.equal(cat.matchFamily("Corolla", ["Accent"]), null);
 });

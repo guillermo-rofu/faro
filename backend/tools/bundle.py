@@ -6,7 +6,7 @@ import pathlib, re
 
 root = pathlib.Path(__file__).resolve().parent.parent
 fns = root / "supabase" / "functions"
-shared = ["util.ts", "db.ts", "gemini.ts"]
+shared = ["util.ts", "db.ts", "gemini.ts", "catalog.ts"]
 imp = re.compile(r'^import\s.*from\s+"(\./|\.\./_shared/)[^"]+";\s*$', re.M)
 
 def body(path):

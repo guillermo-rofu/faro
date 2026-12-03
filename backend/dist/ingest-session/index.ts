@@ -186,6 +186,20 @@ export function dbEnabled(): boolean {
   return base() !== null;
 }
 
+/** Llama una función SQL expuesta por PostgREST (POST /rest/v1/rpc/<fn>). Devuelve null si falla. */
+export async function rpc<T>(fn: string, args: Record<string, unknown>): Promise<T | null> {
+  const b = base();
+  if (!b) return null;
+  try {
+    const res = await fetch(`${b.url}/rest/v1/rpc/${fn}`, { method: "POST", headers: headers(b.key), body: JSON.stringify(args) });
+    if (!res.ok) return null;
+    const text = await res.text();
+    return (text ? JSON.parse(text) : ([] as unknown)) as T;
+  } catch {
+    return null;
+  }
+}
+
 // ---------- _shared/gemini.ts ----------
 // Llamada a Gemini (Google AI) con búsqueda en Google opcional para fundamentar precios en datos actuales.
 // La API key vive SOLO aquí (secreto del servidor); nunca en la app.
@@ -225,11 +239,17 @@ export function resetGeminiState(): void {
 
 type Attempt = { ok: true; result: GeminiResult } | { ok: false; status: number; detail: string };
 
+/** Modelos que rechazaron el ajuste de razonamiento (se recuerda para no repetir el error). */
+const noThinkingConfig = new Set<string>();
+
 async function callOnce(prompt: string, model: string, grounding: boolean, apiKey: string, timeoutMs: number): Promise<Attempt> {
   const body: Record<string, unknown> = {
     contents: [{ role: "user", parts: [{ text: prompt }] }],
     generationConfig: { temperature: 0.2 } as Record<string, unknown>,
   };
+  // Los Gemini 3 "piensan" antes de responder; en nivel bajo responden mucho más rápido.
+  const thinking = model.startsWith("gemini-3") && !noThinkingConfig.has(model);
+  if (thinking) (body.generationConfig as Record<string, unknown>).thinkingConfig = { thinkingLevel: "low" };
   if (grounding) body.tools = [{ google_search: {} }];
   else (body.generationConfig as Record<string, unknown>).responseMimeType = "application/json";
   const ctrl = new AbortController();
@@ -244,7 +264,15 @@ async function callOnce(prompt: string, model: string, grounding: boolean, apiKe
         signal: ctrl.signal,
       },
     );
-    if (!res.ok) return { ok: false, status: res.status, detail: (await res.text()).slice(0, 300) };
+    if (!res.ok) {
+      const detail = (await res.text()).slice(0, 300);
+      if (thinking && res.status === 400 && /thinking/i.test(detail)) {
+        noThinkingConfig.add(model);
+        clearTimeout(timer);
+        return callOnce(prompt, model, grounding, apiKey, timeoutMs);
+      }
+      return { ok: false, status: res.status, detail };
+    }
     // deno-lint-ignore no-explicit-any
     const data: any = await res.json();
     const cand = data?.candidates?.[0];
@@ -269,7 +297,7 @@ async function callOnce(prompt: string, model: string, grounding: boolean, apiKe
  * - búsqueda web no permitida en el plan (400/403) → reintenta sin búsqueda;
  * - llave inválida o cuota agotada → se detiene e informa el motivo.
  */
-export async function askGemini(prompt: string, timeoutMs = 45_000): Promise<GeminiResult | null> {
+export async function askGemini(prompt: string, timeoutMs = 55_000): Promise<GeminiResult | null> {
   const cfg = geminiConfig();
   lastGeminiError = "";
   if (!cfg.apiKey) {
@@ -296,7 +324,14 @@ export async function askGemini(prompt: string, timeoutMs = 45_000): Promise<Gem
     console.error("Gemini", step.model, step.grounding ? "con búsqueda" : "sin búsqueda", a.status, a.detail);
     if (step === working) working = null;
     if (a.status === 404) { skipModels.add(step.model); continue; }
-    if (a.status === 429) { lastGeminiError = "cuota de Gemini agotada por hoy"; return null; }
+    if (a.status === 429) {
+      // "limit: 0" = el plan no incluye esto (p.ej. búsqueda web en el plan gratuito de Gemini 3): probar otra opción.
+      const zeroQuota = /limit:\s*0\b/i.test(a.detail);
+      if (step.grounding) continue;                      // reintenta sin búsqueda web
+      if (zeroQuota) { skipModels.add(step.model); continue; } // este modelo no tiene cupo en el plan
+      lastGeminiError = "cuota de Gemini agotada por hoy (se renueva cada día)";
+      return null;
+    }
     if (/API key not valid|API_KEY_INVALID|PERMISSION_DENIED.*key/i.test(a.detail)) {
       lastGeminiError = "la API key de Gemini no es válida"; return null;
     }
@@ -320,6 +355,126 @@ export function extractJson(text: string): Record<string, unknown> | null {
   } catch {
     return null;
   }
+}
+
+// ---------- _shared/catalog.ts ----------
+// Catálogo oficial de homologación (tabla catalogo_vehiculos) y VIN aprendidos desde padrones.
+
+export interface CatalogRow {
+  id: number;
+  marca: string;
+  modelo_familia: string;
+  version: string;
+  carroceria_faro: string | null;
+  combustible: string | null;
+  cilindrada_l: number | string | null;
+  transmision: string | null;
+  traccion: string | null;
+  turbo?: boolean | string | null;
+  anio_homologacion: number | null;
+  puntaje?: number;
+}
+
+export interface Candidate {
+  catalogoId: number;
+  make: string;
+  model: string;
+  version: string;
+  bodyStyle: string | null;
+  fuel: string | null;
+  displacementL: number | null;
+  transmission: string | null;
+  drive: string | null;
+  homologationYear: number | null;
+  score: number;
+}
+
+export function toCandidate(r: CatalogRow): Candidate {
+  const d = r.cilindrada_l === null || r.cilindrada_l === "" ? null : Number(r.cilindrada_l);
+  return {
+    catalogoId: Number(r.id), make: r.marca, model: r.modelo_familia, version: r.version,
+    bodyStyle: r.carroceria_faro || null, fuel: r.combustible || null,
+    displacementL: d !== null && Number.isFinite(d) ? d : null,
+    transmission: r.transmision || null, drive: r.traccion || null,
+    homologationYear: r.anio_homologacion ?? null, score: Math.round((r.puntaje ?? 0) * 1000) / 1000,
+  };
+}
+
+/** Búsqueda difusa (función SQL buscar_modelos). */
+export async function searchCatalog(make: string, text: string, year: number | null, limit = 6): Promise<Candidate[]> {
+  const rows = await rpc<CatalogRow[]>("buscar_modelos", { p_marca: make || null, p_texto: text, p_anio: year, p_limite: limit });
+  return Array.isArray(rows) ? rows.map(toCandidate) : [];
+}
+
+export async function catalogById(id: number): Promise<CatalogRow | null> {
+  const rows = await select<CatalogRow>("catalogo_vehiculos", { id: `eq.${id}`, limit: "1" });
+  return rows[0] ?? null;
+}
+
+export interface PatternStatus { catalogo_id: number; anio: number | null; votos: number; total: number; confirmado: boolean }
+
+/** Ganador actual de un patrón de VIN (vista vin_patrones). */
+export async function patternStatus(pattern: string): Promise<PatternStatus | null> {
+  const rows = await select<PatternStatus>("vin_patrones", { vin_pattern: `eq.${pattern}`, limit: "1" });
+  return rows[0] ?? null;
+}
+
+/**
+ * Modelos (familias) que la marca homologó en Chile cerca de ese año: la lista cerrada que se le entrega a Gemini
+ * para que elija en vez de inventar. Vacía si el catálogo aún no está cargado.
+ */
+export async function familiesFor(make: string, year: number | null): Promise<{ families: string[]; bodyByFamily: Record<string, string> }> {
+  if (!make) return { families: [], bodyByFamily: {} };
+  const q: Record<string, string> = { marca: `ilike.${make.replace(/[%*,()]/g, "")}`, select: "modelo_familia,carroceria_faro", limit: "3000" };
+  if (year) q.anio_homologacion = `gte.${year - 10}`;
+  const rows = await select<{ modelo_familia: string; carroceria_faro: string | null }>("catalogo_vehiculos", q);
+  const count: Record<string, Record<string, number>> = {};
+  for (const r of rows) {
+    if (!r.modelo_familia) continue;
+    count[r.modelo_familia] ??= {};
+    const b = r.carroceria_faro || "";
+    count[r.modelo_familia][b] = (count[r.modelo_familia][b] ?? 0) + 1;
+  }
+  const bodyByFamily: Record<string, string> = {};
+  for (const [f, c] of Object.entries(count)) {
+    const best = Object.entries(c).filter(([b]) => b).sort((a, b) => b[1] - a[1])[0];
+    if (best) bodyByFamily[f] = best[0];
+  }
+  return { families: Object.keys(count).sort().slice(0, 150), bodyByFamily };
+}
+
+const normKey = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]/g, "");
+
+/** Busca el nombre de la lista que corresponde a un modelo libre ("Pajero/Montero Sport" → "Montero Sport"). */
+export function matchFamily(model: string, families: string[]): string | null {
+  const m = normKey(model);
+  if (!m) return null;
+  const exact = families.find((f) => normKey(f) === m);
+  if (exact) return exact;
+  // la familia más larga contenida en el texto (o viceversa)
+  const hits = families.filter((f) => { const n = normKey(f); return n.length >= 2 && (m.includes(n) || n.includes(m)); });
+  return hits.sort((a, b) => normKey(b).length - normKey(a).length)[0] ?? null;
+}
+
+/** Carrocería Faro desde un texto libre (NHTSA "Sport Utility Vehicle (SUV)", Gemini "pickup"...). */
+export function bodyStyleFromText(raw: string | null): string | null {
+  const s = (raw ?? "").toLowerCase();
+  if (!s) return null;
+  if (/pick ?-?up|camioneta|truck/.test(s)) return "Pickup";
+  if (/sport utility|suv|crossover|todo terreno/.test(s)) return "SUV";
+  if (/van|furg|minibus|cargo/.test(s)) return "Furgon";
+  if (/hatch|5-door|liftback/.test(s)) return "Hatchback";
+  if (/wagon/.test(s)) return "StationWagon";
+  if (/coupe|cabrio|convertible|roadster|sport/.test(s)) return "Deportivo";
+  if (/sedan|saloon/.test(s)) return "Sedan";
+  return null;
+}
+
+export function fuelFromCatalog(c: string | null): "GASOLINE" | "DIESEL" | "HYBRID" | "ELECTRIC" | null {
+  if (!c) return null;
+  if (c === "PHEV") return "HYBRID";
+  if (c === "GAS_DUAL") return "GASOLINE";
+  return (["GASOLINE", "DIESEL", "HYBRID", "ELECTRIC"] as const).find((x) => x === c) ?? null;
 }
 
 // ---------- ingest-session ----------

@@ -128,7 +128,15 @@ fun PurchaseScreen(state: UiState, onConnect: () -> Unit) {
                 }
             }
         }
-        if (mileage.flags.isNotEmpty() && (km.isNotBlank() || ecuKm != null)) item { MileageCard(mileage) }
+        if (state.padron.vinCheck == cl.faro.vehicle.VinCheck.MISMATCH) item {
+            SectionCard(title = "Alerta: VIN distinto") {
+                Text(
+                    "El VIN del padrón no coincide con el que entrega el computador del auto. Antes de comprar, verifica el VIN grabado en el chasis y en el parabrisas: puede ser un error de papeles o un auto adulterado.",
+                    style = MaterialTheme.typography.bodySmall, color = Crit,
+                )
+            }
+        }
+                if (mileage.flags.isNotEmpty() && (km.isNotBlank() || ecuKm != null)) item { MileageCard(mileage) }
         if (f != null) {
             item {
                 SectionCard(title = "Inversión estimada · próximos 6 meses") {

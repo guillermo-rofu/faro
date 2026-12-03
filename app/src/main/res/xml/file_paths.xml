@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fotos del padrón: solo en la caché de la app, se borran después de leerlas -->
+<paths>
+    <cache-path name="padron" path="padron/" />
+</paths>

@@ -37,11 +37,17 @@ export function resetGeminiState(): void {
 
 type Attempt = { ok: true; result: GeminiResult } | { ok: false; status: number; detail: string };
 
+/** Modelos que rechazaron el ajuste de razonamiento (se recuerda para no repetir el error). */
+const noThinkingConfig = new Set<string>();
+
 async function callOnce(prompt: string, model: string, grounding: boolean, apiKey: string, timeoutMs: number): Promise<Attempt> {
   const body: Record<string, unknown> = {
     contents: [{ role: "user", parts: [{ text: prompt }] }],
     generationConfig: { temperature: 0.2 } as Record<string, unknown>,
   };
+  // Los Gemini 3 "piensan" antes de responder; en nivel bajo responden mucho más rápido.
+  const thinking = model.startsWith("gemini-3") && !noThinkingConfig.has(model);
+  if (thinking) (body.generationConfig as Record<string, unknown>).thinkingConfig = { thinkingLevel: "low" };
   if (grounding) body.tools = [{ google_search: {} }];
   else (body.generationConfig as Record<string, unknown>).responseMimeType = "application/json";
   const ctrl = new AbortController();
@@ -56,7 +62,15 @@ async function callOnce(prompt: string, model: string, grounding: boolean, apiKe
         signal: ctrl.signal,
       },
     );
-    if (!res.ok) return { ok: false, status: res.status, detail: (await res.text()).slice(0, 300) };
+    if (!res.ok) {
+      const detail = (await res.text()).slice(0, 300);
+      if (thinking && res.status === 400 && /thinking/i.test(detail)) {
+        noThinkingConfig.add(model);
+        clearTimeout(timer);
+        return callOnce(prompt, model, grounding, apiKey, timeoutMs);
+      }
+      return { ok: false, status: res.status, detail };
+    }
     // deno-lint-ignore no-explicit-any
     const data: any = await res.json();
     const cand = data?.candidates?.[0];
@@ -81,7 +95,7 @@ async function callOnce(prompt: string, model: string, grounding: boolean, apiKe
  * - búsqueda web no permitida en el plan (400/403) → reintenta sin búsqueda;
  * - llave inválida o cuota agotada → se detiene e informa el motivo.
  */
-export async function askGemini(prompt: string, timeoutMs = 45_000): Promise<GeminiResult | null> {
+export async function askGemini(prompt: string, timeoutMs = 55_000): Promise<GeminiResult | null> {
   const cfg = geminiConfig();
   lastGeminiError = "";
   if (!cfg.apiKey) {
@@ -108,7 +122,14 @@ export async function askGemini(prompt: string, timeoutMs = 45_000): Promise<Gem
     console.error("Gemini", step.model, step.grounding ? "con búsqueda" : "sin búsqueda", a.status, a.detail);
     if (step === working) working = null;
     if (a.status === 404) { skipModels.add(step.model); continue; }
-    if (a.status === 429) { lastGeminiError = "cuota de Gemini agotada por hoy"; return null; }
+    if (a.status === 429) {
+      // "limit: 0" = el plan no incluye esto (p.ej. búsqueda web en el plan gratuito de Gemini 3): probar otra opción.
+      const zeroQuota = /limit:\s*0\b/i.test(a.detail);
+      if (step.grounding) continue;                      // reintenta sin búsqueda web
+      if (zeroQuota) { skipModels.add(step.model); continue; } // este modelo no tiene cupo en el plan
+      lastGeminiError = "cuota de Gemini agotada por hoy (se renueva cada día)";
+      return null;
+    }
     if (/API key not valid|API_KEY_INVALID|PERMISSION_DENIED.*key/i.test(a.detail)) {
       lastGeminiError = "la API key de Gemini no es válida"; return null;
     }

@@ -31,6 +31,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.runtime.remember
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -186,5 +190,46 @@ fun EmptyState(title: String, body: String, modifier: Modifier = Modifier) {
         Text(title, style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(6.dp))
         Text(body, style = MaterialTheme.typography.bodyMedium, color = TextMuted)
+    }
+}
+
+/**
+ * Ilustración del auto según su carrocería (SUV, sedán, pickup, 4x4…), con el faro encendido.
+ * Misma geometría que el diseño; si hay hallazgos, el punto ámbar marca el motor.
+ */
+@Composable
+fun CarIllustration(
+    style: cl.faro.vehicle.BodyStyle?,
+    modifier: Modifier = Modifier,
+    alert: Boolean = false,
+) {
+    val g = remember(style) { cl.faro.vehicle.CarGeometry.of(style) }
+    val paths = remember(g) {
+        fun p(d: String) = PathParser().parsePathString(d).toPath()
+        Triple(p(g.body), p(g.windows), p(g.rays))
+    }
+    val body = Color(0xFF1A2430); val edge = Color(0xFF2B3644); val dark = Color(0xFF0E141B); val rim = Color(0xFF3A4757)
+    Canvas(modifier) {
+        val k = minOf(size.width / cl.faro.vehicle.CarGeometry.WIDTH, size.height / cl.faro.vehicle.CarGeometry.HEIGHT)
+        val dx = (size.width - cl.faro.vehicle.CarGeometry.WIDTH * k) / 2f
+        val dy = (size.height - cl.faro.vehicle.CarGeometry.HEIGHT * k) / 2f
+        withTransform({ translate(dx, dy); scale(k, k, Offset.Zero) }) {
+            drawOval(Color(0x592EE6C5), topLeft = Offset(40f, 112f), size = Size(270f, 12f))
+            if (g.spare) {
+                drawCircle(dark, 15f, Offset(28f, 62f)); drawCircle(rim, 15f, Offset(28f, 62f), style = Stroke(5f))
+            }
+            drawPath(paths.first, body); drawPath(paths.first, edge, style = Stroke(2f))
+            drawPath(paths.second, dark); drawPath(paths.second, edge, style = Stroke(1.5f))
+            listOf(g.wheel1, g.wheel2).forEach { x ->
+                drawCircle(dark, g.wheelR, Offset(x, g.wheelY)); drawCircle(rim, g.wheelR, Offset(x, g.wheelY), style = Stroke(5f))
+                drawCircle(rim, 7f, Offset(x, g.wheelY))
+            }
+            drawRoundRect(cl.faro.ui.theme.Accent, Offset(g.lampX, g.lampY), Size(10f, 7f), CornerRadius(2f))
+            drawPath(paths.third, cl.faro.ui.theme.Accent.copy(alpha = 0.85f), style = Stroke(3f, cap = StrokeCap.Round))
+            if (alert) {
+                drawCircle(cl.faro.ui.theme.Warn.copy(alpha = 0.18f), 13f, Offset(g.alertX, g.alertY))
+                drawCircle(cl.faro.ui.theme.Warn, 5f, Offset(g.alertX, g.alertY))
+            }
+        }
     }
 }

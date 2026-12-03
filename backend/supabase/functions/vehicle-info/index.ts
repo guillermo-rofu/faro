@@ -1,11 +1,13 @@
 // POST /functions/v1/vehicle-info   { "vin": "KMHCT41BAEU123456" }
 // Ficha técnica básica a partir del VIN:
 //   1) Decodificador oficial NHTSA vPIC (gratis, sin llave; muy completo para autos del mercado de EE.UU.)
+//   0) VIN aprendidos: si padrones de otros usuarios ya confirmaron este patrón, manda el catálogo oficial chileno
 //   2) Gemini con búsqueda web completa lo que NHTSA no sabe (común en autos asiáticos/europeos vendidos en Chile)
 // Privacidad: solo viaja el PATRÓN del VIN (11 primeros caracteres + "******"), nunca el número de serie.
 // Caché por patrón: miles de autos del mismo modelo y motor comparten una sola consulta.
 import { askGemini, extractJson, lastGeminiError } from "../_shared/gemini.ts";
 import { select, upsert } from "../_shared/db.ts";
+import { bodyStyleFromText, catalogById, familiesFor, fuelFromCatalog, matchFamily, patternStatus } from "../_shared/catalog.ts";
 import { json, num, readJson, serve, str, authorized } from "../_shared/util.ts";
 
 export interface VehicleInfo {
@@ -23,7 +25,9 @@ export interface VehicleInfo {
   drive: string | null;           // FWD / RWD / AWD / 4x4
   timingDrive: "chain" | "belt" | "unknown";
   plantCountry: string | null;
-  fieldSources: Record<string, "nhtsa" | "ai">;
+  bodyStyle: string | null;       // carrocería Faro: Sedan | Hatchback | SUV | Pickup | Furgon | Deportivo | 4x4 | StationWagon
+  catalogoId: number | null;      // versión exacta del catálogo de homologación (solo si un padrón la confirmó)
+  fieldSources: Record<string, "catalogo" | "nhtsa" | "ai">;
   aiConfidence: "alta" | "media" | "baja" | null;
   aiStatus: string;               // ok | no_needed | <motivo del fallo>
   sources: string[];
@@ -43,7 +47,7 @@ function emptyInfo(): VehicleInfo {
   return {
     make: null, model: null, trim: null, year: null, bodyType: null, engine: null, displacementL: null, cylinders: null,
     fuel: null, turbo: null, transmission: null, drive: null, timingDrive: "unknown", plantCountry: null,
-    fieldSources: {}, aiConfidence: null, aiStatus: "not_needed", sources: [],
+    bodyStyle: null, catalogoId: null, fieldSources: {}, aiConfidence: null, aiStatus: "not_needed", sources: [],
   };
 }
 
@@ -116,12 +120,16 @@ async function nhtsa(vin: string, year: number | null): Promise<Partial<VehicleI
 
 const KEY_FIELDS: (keyof VehicleInfo)[] = ["make", "model", "year", "displacementL", "cylinders", "fuel", "turbo"];
 
-export function buildPrompt(vin: string, known: Partial<VehicleInfo>, hintYear: number | null, hintMake: string): string {
+export function buildPrompt(vin: string, known: Partial<VehicleInfo>, hintYear: number | null, hintMake: string, families: string[] = []): string {
+  const closed = families.length
+    ? `\nEl campo "model" DEBE ser exactamente uno de estos modelos homologados en Chile para esa marca (catálogo oficial): ${families.join(" | ")}. Si ninguno calza con seguridad, pon null.`
+    : "";
   const knownText = Object.entries(known).filter(([, v]) => v !== null && v !== undefined).map(([k, v]) => `${k}: ${v}`).join(", ") || "nada";
   return `Eres un experto en identificación de vehículos. Identifica el vehículo cuyo VIN comienza con "${maskedVin(vin)}" (los 6 últimos caracteres están ocultos; no los necesitas).
-Fabricante probable según el WMI: ${hintMake || "desconocido"}. Año modelo probable (posición 10): ${hintYear ?? "desconocido"}.
-Datos ya confirmados por el registro oficial NHTSA (no los contradigas): ${knownText}.
+Fabricante según el WMI (3 primeros caracteres "${vin.slice(0, 3)}"): ${hintMake || "decódificalo tú"} — si no calza con el WMI, manda el WMI. Año modelo probable (posición 10): ${hintYear ?? "desconocido"}.
+Datos ya confirmados por registros oficiales (NHTSA o catálogo de homologación de Chile; no los contradigas): ${knownText}.
 Es un auto que circula en Chile. Decodifica las posiciones 4 a 8 (descriptor del vehículo) según la codificación de ESE fabricante; usa búsqueda web si hace falta.
+${closed}
 Si no estás seguro de un campo, pon null: es mucho mejor null que un dato inventado.
 Responde SOLO con JSON con esta forma exacta:
 {"make":null,"model":null,"trim":null,"year":null,"body_type":null,"engine":null,"displacement_l":null,"cylinders":null,"fuel":"GASOLINE|DIESEL|HYBRID|ELECTRIC|null","turbo":null,"transmission":null,"drive":null,"timing_drive":"chain|belt|unknown","confidence":"alta|media|baja"}`;
@@ -155,6 +163,12 @@ export function fromAi(o: Record<string, unknown>): { info: Partial<VehicleInfo>
   };
 }
 
+function known(info: VehicleInfo): Partial<VehicleInfo> {
+  const out: Record<string, unknown> = {};
+  for (const k of [...KEY_FIELDS, "trim", "transmission", "drive", "bodyType"] as (keyof VehicleInfo)[]) if (info[k] !== null) out[k] = info[k];
+  return out as Partial<VehicleInfo>;
+}
+
 export async function handler(req: Request): Promise<Response> {
   if (!authorized(req)) return json({ error: "No autorizado" }, 401);
   const body = await readJson(req);
@@ -162,28 +176,56 @@ export async function handler(req: Request): Promise<Response> {
   const vin = str(body.vin, 17).toUpperCase();
   if (!VIN_RE.test(vin)) return json({ error: "VIN inválido" }, 400);
   const pattern = vinPattern(vin);
+  const vinYear = yearFromVin(vin);
+
+  // 0) ¿Padrones de otros usuarios ya confirmaron este patrón?
+  const learned = await patternStatus(pattern);
+  const winner = learned?.confirmado ? await catalogById(learned.catalogo_id) : null;
 
   if (body.refresh !== true) {
     const cached = await select<{ payload: VehicleInfo }>("vin_cache", { vin_pattern: `eq.${pattern}`, expires_at: `gt.${new Date().toISOString()}` });
-    if (cached.length > 0) return json({ ...cached[0].payload, cached: true });
+    // una ficha guardada antes de que el patrón quedara confirmado se descarta
+    if (cached.length > 0 && (!winner || cached[0].payload.catalogoId === winner.id)) return json({ ...cached[0].payload, cached: true });
   }
 
   const info = emptyInfo();
-  const vinYear = yearFromVin(vin);
+  if (winner) {
+    const set = (k: keyof VehicleInfo, v: unknown) => {
+      if (v === null || v === undefined || v === "") return;
+      (info as unknown as Record<string, unknown>)[k] = v;
+      info.fieldSources[k] = "catalogo";
+    };
+    set("make", winner.marca);
+    set("model", winner.modelo_familia);
+    set("trim", winner.version);
+    set("year", vinYear ?? learned?.anio ?? null);
+    const d = winner.cilindrada_l === null || winner.cilindrada_l === "" ? null : Number(winner.cilindrada_l);
+    set("displacementL", d && d > 0.5 && d < 9 ? d : null);
+    set("fuel", fuelFromCatalog(winner.combustible));
+    if (winner.turbo === true || winner.turbo === "true") set("turbo", true);
+    set("transmission", winner.transmision);
+    set("drive", winner.traccion);
+    info.bodyStyle = winner.carroceria_faro || null;
+    info.catalogoId = winner.id;
+    info.sources.push("catalogo-homologacion-cl");
+  }
   const official = await nhtsa(vin, vinYear);
   // Para autos no norteamericanos manda el año calculado desde el VIN, no el de NHTSA
   if (vinYear && official.year && official.year !== vinYear && !"12345".includes(vin[0])) official.year = vinYear;
   for (const [k, v] of Object.entries(official)) {
-    if (v !== null && v !== undefined) {
+    if (v !== null && v !== undefined && (info as unknown as Record<string, unknown>)[k] == null) {
       (info as unknown as Record<string, unknown>)[k] = v;
       info.fieldSources[k] = "nhtsa";
     }
   }
   if (Object.keys(official).length > 0) info.sources.push("https://vpic.nhtsa.dot.gov");
 
+  // Lista cerrada de modelos del catálogo chileno para esa marca y época (y la carrocería típica de cada uno)
+  const catalog = await familiesFor(info.make ?? str(body.hintMake, 40), info.year ?? vinYear);
+
   const missing = KEY_FIELDS.filter((k) => info[k] === null);
   if (missing.length > 0 || info.timingDrive === "unknown") {
-    const res = await askGemini(buildPrompt(vin, official, vinYear ?? num(body.hintYear), str(body.hintMake, 40)));
+    const res = await askGemini(buildPrompt(vin, known(info), vinYear ?? num(body.hintYear), str(body.hintMake, 40), info.model ? [] : catalog.families));
     const parsed = res ? extractJson(res.text) : null;
     if (res && parsed) {
       const ai = fromAi(parsed);
@@ -194,6 +236,12 @@ export async function handler(req: Request): Promise<Response> {
           info.fieldSources[k] = "ai";
         }
       }
+      // El modelo de la IA se normaliza al nombre del catálogo; si no calza con ninguno, se informa como dudoso
+      if (info.fieldSources.model === "ai" && info.model && catalog.families.length) {
+        const m = matchFamily(info.model, catalog.families);
+        if (m) info.model = m;
+        else ai.confidence = "baja";
+      }
       info.timingDrive = ai.timing;
       info.aiConfidence = ai.confidence;
       info.aiStatus = "ok";
@@ -201,6 +249,10 @@ export async function handler(req: Request): Promise<Response> {
     } else {
       info.aiStatus = res ? "la respuesta de Gemini no se pudo leer" : lastGeminiError || "Gemini no respondió";
     }
+  }
+  if (!info.bodyStyle) {
+    const fam = info.model ? matchFamily(info.model, catalog.families) : null;
+    info.bodyStyle = (fam && catalog.bodyByFamily[fam]) || bodyStyleFromText(info.bodyType);
   }
   if (info.year === null && vinYear) {
     info.year = vinYear;

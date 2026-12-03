@@ -29,6 +29,13 @@ import cl.faro.vehicle.RangeProfileFactory
 import cl.faro.vehicle.VehicleProfile
 import cl.faro.vehicle.VinDecoder
 import cl.faro.vehicle.VinLookup
+import cl.faro.vehicle.CatalogCandidate
+import cl.faro.vehicle.FamilyCatalog
+import cl.faro.vehicle.OcrLine
+import cl.faro.vehicle.PadronData
+import cl.faro.vehicle.PadronParser
+import cl.faro.vehicle.VinCheck
+import cl.faro.vehicle.VoteResult
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -45,6 +52,20 @@ import kotlinx.coroutines.launch
 import java.util.Calendar
 
 enum class Phase { IDLE, CONNECTING, MONITORING, ERROR }
+
+/** Flujo "foto del padrón": lectura → versiones del catálogo → elección → voto. */
+data class PadronState(
+    val reading: Boolean = false,
+    val data: PadronData? = null,
+    val vinCheck: VinCheck = VinCheck.NONE,
+    val searching: Boolean = false,
+    val candidates: List<CatalogCandidate> = emptyList(),
+    val preselected: Int? = null,
+    val offline: Boolean = false,          // sin internet: solo la lista local de modelos (no se vota)
+    val message: String = "",
+    val done: Boolean = false,
+    val vote: VoteResult? = null,
+)
 
 data class UiState(
     val phase: Phase = Phase.IDLE,
@@ -71,6 +92,7 @@ data class UiState(
     val vinLookup: VinLookup? = null,
     val vinLookupLoading: Boolean = false,
     val vinLookupMessage: String = "",
+    val padron: PadronState = PadronState(),
 ) {
     /** Kilometraje: computador del motor (PID A6) si existe; si no, el del tablero ingresado por el usuario. */
     fun mileage(currentYear: Int): MileageReport =
@@ -97,6 +119,7 @@ object MonitorManager {
     private var lastHistorySave = 0L
     private val cloud = CloudClient(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_ANON_KEY)
     private val requestedPrices = mutableSetOf<String>()
+    @Volatile private var families = FamilyCatalog(emptyList())
 
     val isActive: Boolean get() = job?.isActive == true
 
@@ -105,6 +128,13 @@ object MonitorManager {
         val s = Store(context.applicationContext)
         store = s
         val p = s.loadProfile()
+        val assets = context.applicationContext.assets
+        scope.launch(Dispatchers.IO) {
+            families = runCatching { FamilyCatalog.parse(assets.open("catalogo_familias.json").bufferedReader().use { it.readText() }) }
+                .getOrDefault(FamilyCatalog(emptyList()))
+            val cur = _state.value.profile
+            if (cur.bodyStyle.isBlank()) withBodyStyle(cur).takeIf { it != cur }?.let { setProfile(it) }
+        }
         _state.update {
             it.copy(
                 profile = p, ranges = RangeProfileFactory.build(p), history = s.loadHistory(),
@@ -126,7 +156,11 @@ object MonitorManager {
 
     /** Cambios hechos por el usuario en la ficha del vehículo (cilindrada, combustible, etc.). */
     fun updateProfile(p: VehicleProfile) {
-        setProfile(p.copy(userConfirmed = true))
+        val old = _state.value.profile
+        // si el usuario cambió marca o modelo a mano, la carrocería y la versión del catálogo dejan de valer
+        val changed = !old.make.equals(p.make, true) || !old.model.equals(p.model, true)
+        val fixed = if (changed) p.copy(bodyStyle = "", catalogoId = 0, identifiedBy = "manual") else p
+        setProfile(fixed.copy(userConfirmed = true))
         scope.launch { analyze() }
     }
 
@@ -135,7 +169,15 @@ object MonitorManager {
         _state.update { it.copy(history = emptyList()) }
     }
 
-    private fun setProfile(p: VehicleProfile) {
+    /** Carrocería para la ilustración desde la lista local de modelos, si aún no la tenemos. */
+    private fun withBodyStyle(p: VehicleProfile): VehicleProfile {
+        if (p.bodyStyle.isNotBlank() || p.model.isBlank()) return p
+        val b = families.bodyStyleFor(p.make, p.model, p.year.takeIf { it > 0 }) ?: return p
+        return p.copy(bodyStyle = b.code)
+    }
+
+    private fun setProfile(input: VehicleProfile) {
+        val p = withBodyStyle(input)
         store?.saveProfile(p)
         val old = _state.value.profile
         val sameCar = old.make == p.make && old.model == p.model && old.year == p.year && old.tier == p.tier
@@ -153,6 +195,108 @@ object MonitorManager {
         val s = transform(_state.value.settings)
         store?.saveSettings(s)
         _state.update { it.copy(settings = s) }
+    }
+
+    // ---------------- Foto del padrón: identificación oficial y VIN aprendidos ----------------
+
+    /** VIN real del auto conectado (nunca el del simulador). */
+    private fun scannerVin(): String? {
+        val st = _state.value
+        if (st.simulated) return null
+        return (st.vin ?: st.profile.vin).takeIf { it.length == 17 }
+    }
+
+    fun padronReading(on: Boolean, error: String = "") =
+        _state.update { it.copy(padron = it.padron.copy(reading = on, message = error, done = false)) }
+
+    fun resetPadron() = _state.update { it.copy(padron = PadronState()) }
+
+    /** Texto reconocido por el OCR (en el teléfono) → datos del padrón → búsqueda en el catálogo. */
+    fun onPadronRead(lines: List<OcrLine>) {
+        val raw = PadronParser.parse(lines, currentYear())
+        if (!raw.isUseful) {
+            _state.update { it.copy(padron = PadronState(message = "No pude leer el padrón. Prueba con buena luz, sin reflejos y con el documento completo en la foto.")) }
+            return
+        }
+        val data = raw.copy(make = families.matchMake(raw.make) ?: raw.make?.let { VinLookup.prettify(it) })
+        _state.update { it.copy(padron = PadronState(data = data, vinCheck = PadronParser.compareVin(data.vin, scannerVin()))) }
+        searchPadron()
+    }
+
+    /** El usuario corrigió a mano lo que leyó el OCR. */
+    fun editPadron(make: String, model: String, year: Int?) {
+        val cur = _state.value.padron.data ?: PadronData()
+        val data = cur.copy(make = families.matchMake(make) ?: make.trim().ifBlank { null }, model = model.trim().ifBlank { null }, year = year)
+        _state.update { it.copy(padron = it.padron.copy(data = data, done = false, message = "")) }
+        searchPadron()
+    }
+
+    private fun searchPadron() {
+        val data = _state.value.padron.data ?: return
+        val make = data.make.orEmpty()
+        val model = data.model.orEmpty()
+        val year = data.year ?: (data.vin ?: scannerVin())?.let { VinDecoder.decodeYear(it, currentYear()) }
+        _state.update { it.copy(padron = it.padron.copy(searching = true, candidates = emptyList(), preselected = null)) }
+        scope.launch(Dispatchers.IO) {
+            val remote = if (cloud.enabled && (make.isNotBlank() || model.isNotBlank())) cloud.searchCatalog(make, model, year) else null
+            val (list, offline) = if (!remote.isNullOrEmpty()) remote.take(3) to false else localCandidates(make, model, year) to true
+            _state.update {
+                it.copy(padron = it.padron.copy(
+                    searching = false, candidates = list, offline = offline,
+                    preselected = CatalogCandidate.clearWinner(list)?.catalogoId,
+                    message = when {
+                        list.isEmpty() -> "No encontré ese modelo en el catálogo de homologación. Revisa la marca y el modelo."
+                        offline && remote == null && cloud.enabled -> "Sin conexión: usé la lista de modelos del teléfono."
+                        else -> ""
+                    },
+                ))
+            }
+        }
+    }
+
+    /** Sin internet: la lista local de modelos da familia y carrocería (sin versión exacta, por eso no se vota). */
+    private fun localCandidates(make: String, model: String, year: Int?): List<CatalogCandidate> {
+        val f = families.matchFamily(make, model, year) ?: return emptyList()
+        return listOf(CatalogCandidate(0, f.make, f.name, model.ifBlank { f.name }, f.body?.code, null, null, null, null, null, 1.0))
+    }
+
+    /** El usuario eligió su versión: se aplica al perfil y, si el VIN es confiable, se registra el voto. */
+    fun confirmPadron(c: CatalogCandidate) {
+        val ps = _state.value.padron
+        val data = ps.data ?: PadronData()
+        val scanner = scannerVin()
+        val vin = when (ps.vinCheck) {
+            VinCheck.MATCH, VinCheck.OCR_TYPO, VinCheck.ONLY_SCANNER -> scanner
+            VinCheck.ONLY_PADRON -> data.vin
+            VinCheck.MISMATCH, VinCheck.NONE -> null
+        }
+        val year = data.year ?: vin?.let { VinDecoder.decodeYear(it, currentYear()) }
+        val base = _state.value.profile
+        setProfile(c.applyTo(base, year, vin ?: base.vin.takeIf { it.isNotBlank() }))
+        scope.launch { analyze() }
+
+        val pattern = vin?.take(11)
+        val canVote = c.catalogoId > 0 && pattern != null && cloud.enabled && pattern !in _state.value.settings.votedPatterns
+        _state.update {
+            it.copy(padron = it.padron.copy(done = true, message = when {
+                ps.vinCheck == VinCheck.MISMATCH -> "Ojo: el VIN del padrón no coincide con el del auto conectado. Guardé los datos, pero no los usé para identificar otros autos."
+                canVote -> "Listo. Registrando tu padrón…"
+                else -> "Listo. Datos del padrón guardados."
+            }))
+        }
+        if (!canVote) return
+        scope.launch(Dispatchers.IO) {
+            val vote = cloud.confirmVehicle(vin!!, c.catalogoId, year)
+            if (vote != null) updateSettings { s -> s.copy(votedPatterns = (s.votedPatterns + pattern!!).takeLast(50)) }
+            _state.update {
+                it.copy(padron = it.padron.copy(vote = vote, message = when {
+                    vote == null -> "Datos guardados. No se pudo registrar el padrón en Faro (sin conexión); no afecta a tu auto."
+                    vote.confirmed -> "¡Gracias! Con tu padrón, Faro ya reconoce automáticamente los ${c.model} con este VIN."
+                    else -> "¡Gracias! Tu padrón es el primer voto para reconocer los ${c.model} con este VIN. Con uno más quedará confirmado."
+                }))
+            }
+            lookupVin(vin!!, refresh = true)   // completa motor y distribución sin pisar lo confirmado
+        }
     }
 
     // ---------------- Precios de mercado (backend: cotizaciones > Gemini > referencia) ----------------

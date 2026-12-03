@@ -79,3 +79,17 @@ export async function insert<T>(table: string, row: unknown): Promise<T | null> 
 export function dbEnabled(): boolean {
   return base() !== null;
 }
+
+/** Llama una función SQL expuesta por PostgREST (POST /rest/v1/rpc/<fn>). Devuelve null si falla. */
+export async function rpc<T>(fn: string, args: Record<string, unknown>): Promise<T | null> {
+  const b = base();
+  if (!b) return null;
+  try {
+    const res = await fetch(`${b.url}/rest/v1/rpc/${fn}`, { method: "POST", headers: headers(b.key), body: JSON.stringify(args) });
+    if (!res.ok) return null;
+    const text = await res.text();
+    return (text ? JSON.parse(text) : ([] as unknown)) as T;
+  } catch {
+    return null;
+  }
+}

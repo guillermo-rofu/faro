@@ -40,6 +40,10 @@ data class VehicleProfile(
     val engine: String = "",
     val transmission: String = "",
     val timingDrive: String = "unknown",   // chain | belt | unknown
+    // Identificación oficial (catálogo de homologación, vía padrón o VIN aprendido)
+    val bodyStyle: String = "",            // código de BodyStyle: SUV, Sedan, Pickup, 4x4…
+    val catalogoId: Int = 0,
+    val identifiedBy: String = "",         // padron | catalogo | vin | manual
 ) {
     val displayName: String
         get() = listOf(make, model, if (year > 0) year.toString() else "").filter { it.isNotBlank() }.joinToString(" ")

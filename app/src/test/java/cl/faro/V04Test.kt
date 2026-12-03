@@ -94,3 +94,12 @@ class PartsOffersTest {
         assertTrue(pf.causes.first().offers.first().verified)
     }
 }
+
+class WmiTest {
+    @Test fun mitsubishiIsNotMazda() {
+        val i = VinDecoder.decode("JMBMYV88WFJ400265", 2026)
+        assertEquals("Mitsubishi", i.make)
+        assertEquals(2015, i.year)
+        assertEquals("Mazda", VinDecoder.decode("JM1BL1V72C1234567", 2026).make)
+    }
+}

@@ -1,7 +1,8 @@
 # Activar el backend de Faro (≈20 min, sin instalar nada)
 
 Todo se hace desde el navegador. Necesitas los archivos de `backend/dist/`:
-`setup.sql` y las cuatro funciones (`estimate-price`, `forecast`, `ingest-session`, `vehicle-info`).
+`setup.sql`, las cinco funciones (`estimate-price`, `forecast`, `ingest-session`, `vehicle-info`, `vehicle-catalog`)
+y el catálogo `backend/data/catalogo_vehiculos.csv` (ver `backend/data/CATALOGO.md`).
 
 ## 1. Crear el proyecto en Supabase
 1. Entra a **supabase.com** → *Start your project* → inicia sesión con tu cuenta de GitHub.
@@ -20,11 +21,11 @@ Todo se hace desde el navegador. Necesitas los archivos de `backend/dist/`:
 ## 4. Guardar la llave como secreto en Supabase
 1. Menú izquierdo → **Edge Functions** → **Secrets**.
 2. Agrega: nombre `GEMINI_API_KEY`, valor = tu llave → **Save**.
-   (Opcional: `GEMINI_MODEL` para cambiar de modelo; por defecto usa `gemini-2.5-flash`, que tiene plan gratuito.)
+   (Opcional: `GEMINI_MODEL` para cambiar de modelo; recomendado `gemini-3.5-flash`, y `GEMINI_GROUNDING=false` mientras uses el plan gratis.)
 
-## 5. Crear las 4 funciones (repetir para cada una)
+## 5. Crear las 5 funciones (repetir para cada una)
 1. **Edge Functions** → **Deploy a new function** → **Via Editor**.
-2. Nombre **exacto**: `estimate-price` (luego `forecast`, `ingest-session` y `vehicle-info`).
+2. Nombre **exacto**: `estimate-price` (luego `forecast`, `ingest-session`, `vehicle-info` y `vehicle-catalog`).
 3. Borra el código de ejemplo, pega **todo** el archivo `dist/<nombre>/index.ts` correspondiente y presiona **Deploy**.
 4. En la configuración de la función (*Details*), **desactiva "Verify JWT"** (puede decir *Verify JWT with legacy secret*) y guarda.
    La función ya verifica por sí misma que la llamada venga de la app de Faro.

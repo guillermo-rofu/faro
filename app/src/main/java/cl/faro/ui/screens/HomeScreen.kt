@@ -33,6 +33,7 @@ import cl.faro.diagnosis.DataConfidence
 import cl.faro.diagnosis.Severity
 import cl.faro.monitor.Phase
 import cl.faro.monitor.UiState
+import cl.faro.ui.components.CarIllustration
 import cl.faro.ui.components.FaroMark
 import cl.faro.ui.components.HealthGauge
 import cl.faro.ui.components.Pill
@@ -57,6 +58,13 @@ fun HomeScreen(state: UiState, onConnect: () -> Unit, onStop: () -> Unit, onOpen
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item { Header(state, onConnect, onStop) }
+        item {
+            CarIllustration(
+                cl.faro.vehicle.BodyStyle.fromCode(state.profile.bodyStyle),
+                Modifier.fillMaxWidth().height(110.dp),
+                alert = a?.findings?.any { it.finding.severity >= Severity.WATCH } == true,
+            )
+        }
         item { GaugeCard(state) }
         item { NextRepairCard(a) }
         if (a != null) {

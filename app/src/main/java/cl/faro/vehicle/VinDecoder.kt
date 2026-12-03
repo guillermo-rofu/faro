@@ -58,6 +58,11 @@ object VinDecoder {
         "MBH" to Maker("Suzuki", BrandFamily.SUZUKI),
         "MM0" to Maker("Mazda", BrandFamily.MAZDA), "MM7" to Maker("Mazda", BrandFamily.MAZDA),
         "MMB" to Maker("Mitsubishi", BrandFamily.MITSUBISHI), "MMT" to Maker("Mitsubishi", BrandFamily.MITSUBISHI),
+        "JMB" to Maker("Mitsubishi", BrandFamily.MITSUBISHI), "JMY" to Maker("Mitsubishi", BrandFamily.MITSUBISHI),
+        "JA3" to Maker("Mitsubishi", BrandFamily.MITSUBISHI), "JA4" to Maker("Mitsubishi", BrandFamily.MITSUBISHI),
+        "JA7" to Maker("Mitsubishi", BrandFamily.MITSUBISHI),
+        "JM1" to Maker("Mazda", BrandFamily.MAZDA), "JM3" to Maker("Mazda", BrandFamily.MAZDA),
+        "JM6" to Maker("Mazda", BrandFamily.MAZDA), "JM7" to Maker("Mazda", BrandFamily.MAZDA), "JMZ" to Maker("Mazda", BrandFamily.MAZDA),
         "4S3" to Maker("Subaru", BrandFamily.SUBARU), "4S4" to Maker("Subaru", BrandFamily.SUBARU),
         "1HG" to Maker("Honda", BrandFamily.HONDA), "2HG" to Maker("Honda", BrandFamily.HONDA),
         "5FN" to Maker("Honda", BrandFamily.HONDA), "5J6" to Maker("Honda", BrandFamily.HONDA),
@@ -149,6 +154,15 @@ object VinDecoder {
             checkDigitOk = if (valid) checkDigitOk(vin) else null,
             problems = problems,
         )
+    }
+
+    /** Familia de fabricante desde el nombre de la marca (padrón / catálogo): "Mitsubishi" → MITSUBISHI. */
+    fun familyForMake(make: String): BrandFamily? {
+        val k = make.uppercase().replace(Regex("[^A-Z]"), "")
+        if (k.isEmpty()) return null
+        val makers = (wmi3.values + wmi2.values).filter { it.family != BrandFamily.OTHER }
+        makers.firstOrNull { it.name.uppercase().replace(Regex("[^A-Z]"), "") == k }?.let { return it.family }
+        return makers.firstOrNull { val n = it.name.uppercase().replace(Regex("[^A-Z]"), ""); n.length >= 3 && (k.startsWith(n) || n.startsWith(k)) }?.family
     }
 
     fun tierFor(family: BrandFamily): BrandTier = when (family) {

@@ -23,7 +23,12 @@ data class VinLookup(
     val aiConfidence: String?,
     val sources: List<String>,
     val aiStatus: String = "not_needed",   // ok | not_needed | motivo del fallo
+    val bodyStyle: String? = null,         // carrocería Faro (catálogo chileno)
+    val catalogoId: Int? = null,           // versión exacta, cuando padrones de otros usuarios ya confirmaron este VIN
 ) {
+    /** El modelo salió del catálogo oficial chileno gracias a padrones confirmados. */
+    val fromCatalog: Boolean get() = catalogoId != null && fieldSources["model"] == "catalogo"
+
     /** Motivo legible si la IA debía completar datos y no pudo; null si todo bien. */
     val aiProblem: String? get() = aiStatus.takeIf { it != "ok" && it != "not_needed" && it.isNotBlank() }
     val isElectric: Boolean get() = fuel == "ELECTRIC"
@@ -56,7 +61,10 @@ data class VinLookup(
             engine = engine ?: p.engine,
             transmission = transmission ?: p.transmission,
             timingDrive = if (timingDrive == "chain" || timingDrive == "belt") timingDrive else p.timingDrive,
-        )
+            bodyStyle = if (p.identifiedBy == "padron" && p.bodyStyle.isNotBlank()) p.bodyStyle else bodyStyle ?: p.bodyStyle,
+            catalogoId = if (p.catalogoId == 0 && catalogoId != null) catalogoId else p.catalogoId,
+            identifiedBy = p.identifiedBy.ifBlank { if (fromCatalog) "catalogo" else "vin" },
+        ).let { if (fromCatalog && !confirmed) it.copy(model = model ?: it.model, trim = trim ?: it.trim) else it }
     }
 
     companion object {

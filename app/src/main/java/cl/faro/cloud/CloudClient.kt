@@ -11,7 +11,9 @@ import cl.faro.diagnosis.RuleEngine
 import cl.faro.obd.Sensor
 import cl.faro.purchase.CloudForecast
 import cl.faro.purchase.CloudForecastItem
+import cl.faro.vehicle.CatalogCandidate
 import cl.faro.vehicle.VehicleProfile
+import cl.faro.vehicle.VoteResult
 import cl.faro.vehicle.VinLookup
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -84,7 +86,7 @@ class CloudClient(private val baseUrl: String, private val anonKey: String) {
                 }
             }
         }
-        val res = call("estimate-price", body) ?: return emptyMap()
+        val res = call("estimate-price", body, 100_000) ?: return emptyMap()
         return parsePrices(res)
     }
 
@@ -109,7 +111,34 @@ class CloudClient(private val baseUrl: String, private val anonKey: String) {
             if (hintMake.isNotBlank()) put("hintMake", hintMake)
             hintYear?.let { put("hintYear", it) }
         }
-        return call("vehicle-info", body, 60_000)?.let { parseVehicleInfo(it) }
+        return call("vehicle-info", body, 100_000)?.let { parseVehicleInfo(it) }
+    }
+
+    /** Versiones del catálogo oficial que calzan con el texto del padrón. */
+    fun searchCatalog(make: String, text: String, year: Int?): List<CatalogCandidate>? {
+        val body = buildJsonObject {
+            put("action", "search")
+            put("make", make)
+            put("text", text)
+            year?.let { put("year", it) }
+            put("limit", 6)
+        }
+        return call("vehicle-catalog", body, 30_000)?.let { parseCandidates(it) }
+    }
+
+    /** Voto: este patrón de VIN (11 caracteres, sin número de serie) corresponde a esa versión del catálogo. */
+    fun confirmVehicle(vin: String, catalogoId: Int, year: Int?, source: String = "padron"): VoteResult? {
+        if (vin.length < 11) return null
+        val body = buildJsonObject {
+            put("action", "confirm")
+            put("vinPattern", vin.uppercase().take(11))
+            put("catalogoId", catalogoId)
+            year?.let { put("year", it) }
+            put("source", source)
+        }
+        val res = call("vehicle-catalog", body, 30_000) ?: return null
+        if ((res["ok"] as? JsonPrimitive)?.booleanOrNull != true) return null
+        return VoteResult(res.long("votes").toInt(), res.long("total").toInt(), (res["confirmed"] as? JsonPrimitive)?.booleanOrNull == true)
     }
 
     fun ingest(profile: VehicleProfile, input: AnalysisInput, result: AnalysisResult, odometerKm: Int?, odometerSource: String, appVersion: String): Boolean {
@@ -184,9 +213,24 @@ class CloudClient(private val baseUrl: String, private val anonKey: String) {
                 timingDrive = s("timingDrive") ?: "unknown", plantCountry = s("plantCountry"), fieldSources = sources,
                 aiConfidence = s("aiConfidence"), sources = res.strList("sources"),
                 aiStatus = s("aiStatus") ?: "not_needed",
+                bodyStyle = s("bodyStyle"), catalogoId = i("catalogoId")?.takeIf { it > 0 },
             )
             return info.takeIf { it.hasAnyData }
         }
+
+        fun parseCandidates(res: JsonObject): List<CatalogCandidate> =
+            (res["candidates"] as? JsonArray)?.mapNotNull { el ->
+                val o = el as? JsonObject ?: return@mapNotNull null
+                val id = o.long("catalogoId").toInt()
+                if (id <= 0 || o.str("model").isBlank()) null
+                else CatalogCandidate(
+                    catalogoId = id, make = o.str("make"), model = o.str("model"), version = o.str("version"),
+                    bodyStyle = o.str("bodyStyle").ifBlank { null }, fuel = o.str("fuel").ifBlank { null },
+                    displacementL = (o["displacementL"] as? JsonPrimitive)?.doubleOrNull,
+                    transmission = o.str("transmission").ifBlank { null }, drive = o.str("drive").ifBlank { null },
+                    homologationYear = o.long("homologationYear").toInt().takeIf { it > 0 }, score = o.dbl("score"),
+                )
+            } ?: emptyList()
 
         fun parseForecast(res: JsonObject): CloudForecast? {
             if (res.str("source") != "ai") return null

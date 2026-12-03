@@ -26,6 +26,7 @@ data class AppSettings(
     val dashboardKm: Int? = null,
     val kmNext6m: Int = 7_500,
     val hasServiceHistory: Boolean = false,
+    val votedPatterns: List<String> = emptyList(),   // patrones de VIN (11 car.) ya confirmados con un padrón desde este teléfono
 )
 
 /** Persistencia local simple en archivos JSON (sin servidor, sin costo). */
