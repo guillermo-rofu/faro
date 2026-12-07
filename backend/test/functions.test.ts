@@ -59,6 +59,17 @@ globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) =>
     }), { status: 200 });
   }
   const table = url.pathname.replace("/rest/v1/", "");
+  if (table === "rpc/familias_marca") {
+    if (familiasRpcOff) return new Response('{"message":"function not found"}', { status: 404 });
+    const a = JSON.parse(String(init?.body));
+    const fams = new Map<string, string>();
+    for (const r of tables.catalogo_vehiculos ?? []) {
+      if (String(r.marca).toLowerCase() !== String(a.p_marca).toLowerCase()) continue;
+      if (a.p_desde && Number(r.anio_homologacion) < a.p_desde) continue;
+      if (!fams.has(String(r.modelo_familia))) fams.set(String(r.modelo_familia), String(r.carroceria_faro));
+    }
+    return new Response(JSON.stringify([...fams].sort((x, y) => (x[0] < y[0] ? -1 : 1)).map(([modelo_familia, carroceria_faro]) => ({ modelo_familia, carroceria_faro }))), { status: 200 });
+  }
   if (table === "rpc/buscar_modelos") {
     const a = JSON.parse(String(init?.body));
     const words = String(a.p_texto).toLowerCase().split(/\s+/);
@@ -70,10 +81,16 @@ globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) =>
   }
   if (table === "rpc/votar_vin_patron") {
     const a = JSON.parse(String(init?.body));
-    tables.votos ??= [];
-    const ex = tables.votos.find((v) => v.vin_pattern === a.p_pattern && v.catalogo_id === a.p_catalogo_id);
-    if (ex) ex.votos = Number(ex.votos) + 1;
-    else tables.votos.push({ vin_pattern: a.p_pattern, catalogo_id: a.p_catalogo_id, anio: a.p_anio, votos: 1 });
+    if (!a.p_votante) return new Response('{"message":"votante requerido"}', { status: 400 });
+    tables.votantes ??= [];
+    tables.votantes = tables.votantes.filter((v) => !(v.vin_pattern === a.p_pattern && v.votante === a.p_votante));
+    tables.votantes.push({ vin_pattern: a.p_pattern, votante: a.p_votante, catalogo_id: a.p_catalogo_id, anio: a.p_anio });
+    const mine = tables.votantes.filter((v) => v.vin_pattern === a.p_pattern);
+    tables.votos = (tables.votos ?? []).filter((v) => v.vin_pattern !== a.p_pattern);
+    for (const id of new Set(mine.map((v) => v.catalogo_id))) {
+      const vs = mine.filter((v) => v.catalogo_id === id);
+      tables.votos.push({ vin_pattern: a.p_pattern, catalogo_id: id, anio: vs[0].anio, votos: vs.length });
+    }
     return new Response("", { status: 200 });
   }
   if (table === "vin_patrones") {
@@ -107,7 +124,9 @@ const forecast = await import("../supabase/functions/forecast/index.ts");
 const ingest = await import("../supabase/functions/ingest-session/index.ts");
 const vinfo = await import("../supabase/functions/vehicle-info/index.ts");
 const gem = await import("../supabase/functions/_shared/gemini.ts");
+let familiasRpcOff = false;
 const vcat = await import("../supabase/functions/vehicle-catalog/index.ts");
+const expert = await import("../supabase/functions/expert-diagnosis/index.ts");
 const cat = await import("../supabase/functions/_shared/catalog.ts");
 
 const post = (body: unknown) => new Request("https://x/fn", { method: "POST", body: JSON.stringify(body) });
@@ -245,7 +264,7 @@ test("seguridad: con llaves configuradas, solo la app (apikey correcta) puede ll
 });
 
 test("bundles de un solo archivo (para el editor web) se comportan igual", async () => {
-  for (const fn of ["estimate-price", "forecast", "ingest-session", "vehicle-info", "vehicle-catalog"]) {
+  for (const fn of ["estimate-price", "forecast", "ingest-session", "vehicle-info", "vehicle-catalog", "expert-diagnosis"]) {
     const m = await import(`../dist/${fn}/index.ts`);
     assert.ok([400, 403].includes((await m.handler(post({}))).status), fn);
   }
@@ -415,13 +434,17 @@ test("catálogo: busca la versión desde el texto del padrón y valida la entrad
 
 test("VIN aprendido: 2 padrones confirman el patrón y el próximo auto igual sale del catálogo, sin número de serie", async () => {
   tables.catalogo_vehiculos = structuredClone(montero);
-  const vote = (vin: string, id = 9912) => vcat.handler(post({ action: "confirm", vinPattern: vin, catalogoId: id, year: 2015 }));
+  const vote = (vin: string, id = 9912, voter = "a1b2c3d4e5f60718") =>
+    vcat.handler(post({ action: "confirm", vinPattern: vin, catalogoId: id, year: 2015, voter }));
+  assert.equal((await vcat.handler(post({ action: "confirm", vinPattern: "JMBMYV88WFJ", catalogoId: 9912 }))).status, 400, "sin votante");
   assert.equal((await vote("JMBMYV88WFJ400265".slice(0, 11), 99999)).status, 404, "versión inexistente");
   assert.equal((await vote("JMBMYV8")).status, 400, "patrón corto");
   const first = await (await vote("JMBMYV88WFJ")).json();
   assert.equal(first.confirmed, false, "un solo padrón no basta");
-  const second = await (await vote("JMBMYV88WFJ")).json();
-  assert.equal(second.confirmed, true);
+  const again = await (await vote("JMBMYV88WFJ")).json();
+  assert.equal(again.confirmed, false, "el mismo teléfono no puede votar dos veces");
+  const second = await (await vote("JMBMYV88WFJ", 9912, "ffffeeee00001111")).json();
+  assert.equal(second.confirmed, true, "dos teléfonos distintos confirman");
 
   nhtsaReply = { Make: "MITSUBISHI", ModelYear: "2015" };
   geminiReply = JSON.stringify({ cylinders: 4, timing_drive: "chain", confidence: "media" });
@@ -455,4 +478,66 @@ test("carrocería y modelo desde texto libre", () => {
   assert.equal(cat.bodyStyleFromText("Sedan/Saloon"), "Sedan");
   assert.equal(cat.matchFamily("ACCENT RB", ["Accent", "Elantra"]), "Accent");
   assert.equal(cat.matchFamily("Corolla", ["Accent"]), null);
+});
+
+test("lista de modelos: usa la función SQL y, si no existe aún, la consulta de respaldo", async () => {
+  tables.catalogo_vehiculos = structuredClone(montero);
+  const a = await cat.familiesFor("MITSUBISHI", 2016);
+  assert.deepEqual(a.families, ["L200", "Montero", "Montero Sport"]);
+  assert.equal(a.bodyByFamily["Montero Sport"], "SUV");
+  familiasRpcOff = true;
+  const b = await cat.familiesFor("MITSUBISHI", 2016);
+  familiasRpcOff = false;
+  assert.deepEqual(b.families, ["L200", "Montero", "Montero Sport"]);
+});
+
+const montero2015 = { make: "Mitsubishi", model: "Montero", year: 2015, fuel: "DIESEL", displacementL: 3.2, aspiration: "TURBO" };
+const sessionSummary = {
+  runMinutes: 22, samples: 900, protocol: "ISO 15765-4 (CAN 11/500)",
+  conditions: {
+    ralenti_caliente: { "Presión riel de combustible": { unit: "MPa", mean: 14.2, min: 12.9, max: 15.8, sd: 0.7, n: 180 }, RPM: { unit: "rpm", mean: 760, min: 720, max: 820, sd: 18, n: 180 } },
+    alta_carga: { "Turbo: presión real": { unit: "kPa", mean: 168, min: 150, max: 181, sd: 7, n: 40 }, "Turbo: presión comandada": { unit: "kPa", mean: 205, min: 190, max: 215, sd: 6, n: 40 } },
+  },
+  dtcs: { stored: [], pending: [], permanent: [] },
+  monitors: { milOn: false, available: 5, incomplete: 0 },
+  selfTests: [{ component: "EGR banco 1", test: "Prueba 0x01", value: 12, min: 0, max: 30, unit: "", passed: true }],
+  guided: [{ test: "rail", level: "WARN", headline: "La presión no sube bien al acelerar", details: ["Ralentí: 14 MPa · máximo al acelerar: 19 MPa."] }],
+  localFindings: [{ severity: "WARNING", title: "Presión del riel de combustible baja en ralentí", evidence: ["Promedio en ralentí: 14 MPa."] }],
+};
+
+test("mecánico experto: arma el caso completo sin códigos y valida la respuesta de la IA", async () => {
+  geminiReply = JSON.stringify({
+    summary: "Sin códigos, pero el sistema de combustible no sostiene presión y el turbo queda corto.",
+    overall: "regular", confidence: "media",
+    hypotheses: [
+      { title: "Inyectores con retorno excesivo", system: "FUEL_AIR", probability: 0.55, severity: "WARNING", urgency: "pronto",
+        evidence: ["Riel 14 MPa en ralentí"], against: [], confirm: ["Prueba de retorno de inyectores"], repair_keys: ["injector_replace", "inventada"] },
+      { title: "Filtro de combustible tapado", system: "FUEL_AIR", probability: 1.7, severity: "GRAVE", urgency: "ya", repair_keys: ["fuel_filter"] },
+      { title: "", probability: 0.2 },
+    ],
+    normal_for_model: ["El 4M41 tiene ralentí de 750 rpm"], checks: ["Revisar mangueras del intercooler"],
+    suggested_tests: ["rail", "volar"], data_gaps: ["Falta temperatura de combustible"],
+  });
+  const r = await (await expert.handler(post({ vehicle: montero2015, km: 182000, summary: sessionSummary }))).json();
+  const prompt = seenBodies.find((b) => b.includes("maestro mecánico")) ?? "";
+  assert.ok(prompt.includes("Presión riel de combustible") && prompt.includes("prom 14.2"), "la tabla de sensores va en el prompt");
+  assert.ok(prompt.includes("182000 km") && prompt.includes("Mitsubishi Montero 2015"));
+  assert.ok(prompt.includes("injector_replace") && prompt.includes("ANTES de que el auto encienda el check engine"));
+  assert.equal(r.aiStatus, "ok");
+  assert.equal(r.hypotheses.length, 2, "se descarta la hipótesis sin título");
+  assert.equal(r.hypotheses[0].title, "Filtro de combustible tapado", "ordenadas por probabilidad");
+  assert.equal(r.hypotheses[0].probability, 1, "probabilidad acotada a 1");
+  assert.equal(r.hypotheses[0].severity, "WATCH", "severidad inválida → WATCH");
+  assert.equal(r.hypotheses[0].urgency, "monitorear");
+  assert.deepEqual(r.hypotheses[1].repairKeys, ["injector_replace"], "claves fuera del catálogo se eliminan");
+  assert.deepEqual(r.suggestedTests, ["rail"]);
+  assert.ok(![...seenUrls, ...seenBodies].some((x) => /JMBMYV/.test(x)), "nunca viaja el VIN");
+});
+
+test("mecánico experto: entradas inválidas y falla de la IA", async () => {
+  assert.equal((await expert.handler(post({ summary: sessionSummary }))).status, 400);
+  assert.equal((await expert.handler(post({ vehicle: montero2015, summary: { x: "a".repeat(70_000) } }))).status, 413);
+  geminiReply = "no es json";
+  const r = await expert.handler(post({ vehicle: montero2015, summary: sessionSummary }));
+  assert.equal(r.status, 502);
 });

@@ -1,0 +1,155 @@
+// POST /functions/v1/expert-diagnosis
+// "Mecánico experto": Gemini interpreta el CONJUNTO de datos de la sesión (sensores por condición de manejo,
+// códigos, autodiagnósticos del auto, pruebas guiadas y lo que ya detectó el motor de reglas del teléfono)
+// como lo haría un maestro mecánico con experiencia en todas las marcas. Funciona aunque no haya códigos de falla.
+// Se llama solo cuando la persona lo pide (costo 0 en el plan gratis de Gemini).
+// Privacidad: viaja marca/modelo/año/motor/km y números de sensores. Nunca el VIN ni datos personales.
+import { askGemini, extractJson, lastGeminiError } from "../_shared/gemini.ts";
+import { authorized, describeVehicle, json, num, parseVehicle, readJson, serve, str, type Vehicle } from "../_shared/util.ts";
+
+/** Reparaciones que la app sabe cotizar (mismas claves que RepairCatalog.kt). */
+export const REPAIR_KEYS = [
+  "abs_sensor", "air_filter", "alternator", "battery", "boost_leak", "brake_discs", "brake_fluid", "brake_pads", "cabin_filter",
+  "cam_sensor", "carbon_cleaning", "catalytic_converter", "clutch", "coolant_flush", "coolant_leak", "crank_sensor", "dpf_service",
+  "drive_belt", "ect_sensor", "ecu_repair", "egr_valve", "electrical_diag", "evap_leak", "evap_purge_valve", "exhaust_leak",
+  "fuel_filter", "fuel_pressure_regulator", "fuel_pump", "gas_cap", "general_diag", "glow_plugs", "head_gasket", "iac_valve",
+  "iat_sensor", "ignition_coil", "injector_cleaning", "injector_replace", "intake_gasket", "knock_sensor", "low_compression",
+  "maf_clean", "maf_replace", "map_sensor", "o2_downstream", "o2_upstream", "oil_change", "pcv_valve", "radiator", "radiator_fan",
+  "spark_plugs", "speed_sensor", "suspension", "thermostat", "throttle_body", "throttle_body_clean", "timing_belt_kit",
+  "timing_chain", "tires", "transmission_diag", "transmission_service", "turbo_actuator", "turbo_replace", "vacuum_leak",
+  "voltage_regulator", "vvt_solenoid", "water_pump", "wiring_repair",
+];
+const GUIDED = ["battery", "cranking", "charging", "pedal", "o2", "vacuum", "rail"];
+const SYSTEMS = ["ENGINE", "FUEL_AIR", "COOLING", "ELECTRICAL", "EMISSIONS", "TRANSMISSION", "OTHER"];
+const SEVERITIES = ["INFO", "WATCH", "WARNING", "CRITICAL"];
+const URGENCY = ["ahora", "pronto", "programar", "monitorear"];
+
+export interface Hypothesis {
+  title: string; system: string; probability: number; severity: string; urgency: string;
+  evidence: string[]; against: string[]; confirm: string[]; repairKeys: string[];
+}
+export interface ExpertOpinion {
+  summary: string; overall: "bueno" | "regular" | "malo"; confidence: "alta" | "media" | "baja";
+  hypotheses: Hypothesis[]; normalForModel: string[]; checks: string[]; suggestedTests: string[]; dataGaps: string[];
+  model: string;
+}
+
+type Obj = Record<string, unknown>;
+const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+const strs = (v: unknown, max: number, len = 160): string[] => arr(v).map((x) => str(x, len)).filter((x) => x.length > 0).slice(0, max);
+const fmt = (x: unknown): string => {
+  const n = num(x);
+  if (n === null) return "–";
+  return Math.abs(n) >= 100 ? n.toFixed(0) : Math.abs(n) >= 10 ? n.toFixed(1) : n.toFixed(2);
+};
+
+/** Tabla compacta de sensores por condición de manejo (lo que un mecánico mira en la pantalla del scanner). */
+export function sensorTable(conditions: unknown): string {
+  const out: string[] = [];
+  for (const [cond, sensors] of Object.entries((conditions ?? {}) as Obj).slice(0, 6)) {
+    const rows = Object.entries((sensors ?? {}) as Obj).slice(0, 45).map(([name, st]) => {
+      const s = (st ?? {}) as Obj;
+      return `  ${str(name, 40)} [${str(s.unit, 8)}]: prom ${fmt(s.mean)} · mín ${fmt(s.min)} · máx ${fmt(s.max)} · desv ${fmt(s.sd)} (n=${Math.round(num(s.n) ?? 0)})`;
+    });
+    if (rows.length) out.push(`${str(cond, 30)}:\n${rows.join("\n")}`);
+  }
+  return out.join("\n");
+}
+
+export function buildPrompt(v: Vehicle, km: number | null, s: Obj): string {
+  const dtc = (s.dtcs ?? {}) as Obj;
+  const mon = (s.monitors ?? {}) as Obj;
+  const tests = arr(s.selfTests).slice(0, 40).map((t) => {
+    const o = (t ?? {}) as Obj;
+    return `  ${o.passed === false ? "REPROBADA" : "ok"} · ${str(o.component, 60)} / ${str(o.test, 50)}: ${fmt(o.value)} ${str(o.unit, 8)} (límites ${fmt(o.min)}–${fmt(o.max)})`;
+  });
+  const guided = arr(s.guided).slice(0, 8).map((g) => {
+    const o = (g ?? {}) as Obj;
+    return `  ${str(o.test, 30)}: ${str(o.level, 15)} — ${str(o.headline, 100)}. ${strs(o.details, 3, 200).join(" ")}`;
+  });
+  const local = arr(s.localFindings).slice(0, 12).map((f) => {
+    const o = (f ?? {}) as Obj;
+    return `  [${str(o.severity, 10)}] ${str(o.title, 100)}: ${strs(o.evidence, 3, 200).join(" ")}`;
+  });
+  return `Eres un maestro mecánico con 30 años de experiencia en todas las marcas (europeas, japonesas, coreanas, americanas, chinas), motores bencineros, diésel common rail, turbo e híbridos. Lees datos en vivo de un scanner OBD2 como lo hace un especialista en diagnóstico: cruzas sensores entre sí y con la condición de manejo, y detectas fallas ANTES de que el auto encienda el check engine.
+
+AUTO: ${describeVehicle(v)}${km ? ` · ${Math.round(km)} km` : ""}
+Sesión: ${fmt(s.runMinutes)} min con el motor en marcha · ${Math.round(num(s.samples) ?? 0)} lecturas · protocolo ${str(s.protocol, 40) || "?"}
+
+SENSORES POR CONDICIÓN (prom/mín/máx/desviación):
+${sensorTable(s.conditions) || "  (sin datos)"}
+
+CÓDIGOS: guardados ${strs(dtc.stored, 20, 8).join(", ") || "ninguno"} · pendientes ${strs(dtc.pending, 20, 8).join(", ") || "ninguno"} · permanentes ${strs(dtc.permanent, 20, 8).join(", ") || "ninguno"}
+Check engine: ${mon.milOn === true ? "ENCENDIDO" : "apagado"} · autodiagnósticos incompletos: ${fmt(mon.incomplete)} de ${fmt(mon.available)}
+${tests.length ? `AUTODIAGNÓSTICO DE LA ECU (modo 06):\n${tests.join("\n")}` : "AUTODIAGNÓSTICO DE LA ECU: no disponible"}
+${guided.length ? `PRUEBAS GUIADAS HECHAS:\n${guided.join("\n")}` : "PRUEBAS GUIADAS: ninguna"}
+${local.length ? `LO QUE YA DETECTÓ EL MOTOR DE REGLAS DEL TELÉFONO:\n${local.join("\n")}` : "MOTOR DE REGLAS: sin hallazgos"}
+
+CÓMO RAZONAR:
+- Cruza datos: correcciones de mezcla en ralentí vs crucero, MAF vs cilindrada y rpm, MAP/vacío, sondas O2 antes y después del catalizador, temperatura de refrigerante vs tiempo de marcha, voltaje con y sin carga, presión de riel y turbo comandada vs real, EGR, avance de encendido, etc.
+- Usa lo que sabes de ESTE modelo y motor: fallas típicas por kilometraje, boletines técnicos, valores normales propios de la marca (p.ej. carga inteligente del alternador, ralentí alto de fábrica, termostatos de 82 °C).
+- Si algo parece raro pero es normal para este modelo, dilo en "normal_for_model" y NO lo pongas como falla.
+- No inventes lecturas que no están arriba. Si faltan datos para concluir, dilo en "data_gaps" y baja la probabilidad.
+- Probabilidades calibradas (0 a 1): no infles. Si el auto está sano, dilo; está bien devolver 0 hipótesis.
+- "confirm": pruebas concretas que haría un mecánico (con valores esperados) para confirmar o descartar.
+- "repair_keys": SOLO de esta lista: ${REPAIR_KEYS.join(", ")}.
+- "suggested_tests": SOLO de esta lista (pruebas guiadas de la app): ${GUIDED.join(", ")}.
+- Español de Chile, claro, sin jerga innecesaria; frases cortas.
+
+Responde SOLO con JSON con esta forma exacta (máximo 5 hipótesis, ordenadas de más a menos probable):
+{"summary":"<2-3 frases>","overall":"bueno|regular|malo","confidence":"alta|media|baja",
+"hypotheses":[{"title":"<falla probable>","system":"<${SYSTEMS.join("|")}>","probability":0.0,"severity":"<${SEVERITIES.join("|")}>","urgency":"<${URGENCY.join("|")}>","evidence":["<dato que la apoya, con números>"],"against":["<dato que la contradice>"],"confirm":["<prueba concreta>"],"repair_keys":["<clave>"]}],
+"normal_for_model":["<...>"],"checks":["<revisión física recomendada>"],"suggested_tests":["<id>"],"data_gaps":["<...>"]}`;
+}
+
+const pick = <T extends string>(v: unknown, allowed: readonly T[], fallback: T): T => {
+  const s = str(v, 30);
+  return (allowed as readonly string[]).includes(s) ? (s as T) : fallback;
+};
+
+export function parseOpinion(o: Obj, model: string): ExpertOpinion {
+  const hyps: Hypothesis[] = arr(o.hypotheses).slice(0, 5).map((h) => {
+    const x = (h ?? {}) as Obj;
+    return {
+      title: str(x.title, 120),
+      system: pick(x.system, SYSTEMS, "OTHER"),
+      probability: Math.round(Math.min(1, Math.max(0, num(x.probability) ?? 0)) * 100) / 100,
+      severity: pick(x.severity, SEVERITIES, "WATCH"),
+      urgency: pick(x.urgency, URGENCY, "monitorear"),
+      evidence: strs(x.evidence, 5),
+      against: strs(x.against, 3),
+      confirm: strs(x.confirm, 4),
+      repairKeys: strs(x.repair_keys, 4, 40).filter((k) => REPAIR_KEYS.includes(k)),
+    };
+  }).filter((h) => h.title.length > 0).sort((a, b) => b.probability - a.probability);
+  return {
+    summary: str(o.summary, 500),
+    overall: pick(o.overall, ["bueno", "regular", "malo"] as const, "regular"),
+    confidence: pick(o.confidence, ["alta", "media", "baja"] as const, "media"),
+    hypotheses: hyps,
+    normalForModel: strs(o.normal_for_model, 4),
+    checks: strs(o.checks, 5),
+    suggestedTests: strs(o.suggested_tests, 4, 20).filter((t) => GUIDED.includes(t)),
+    dataGaps: strs(o.data_gaps, 4),
+    model,
+  };
+}
+
+export async function handler(req: Request): Promise<Response> {
+  if (!authorized(req)) return json({ error: "No autorizado" }, 401);
+  const body = await readJson(req);
+  if (!body) return json({ error: "POST con JSON requerido" }, 400);
+  const v = parseVehicle(body.vehicle);
+  if (!v) return json({ error: "Falta el vehículo" }, 400);
+  const summary = (body.summary ?? {}) as Obj;
+  if (JSON.stringify(summary).length > 60_000) return json({ error: "Resumen demasiado grande" }, 413);
+  const km = num(body.km);
+
+  const res = await askGemini(buildPrompt(v, km && km > 0 ? km : null, summary), 90_000);
+  if (!res) return json({ error: "La IA no respondió", aiStatus: lastGeminiError || "sin respuesta" }, 502);
+  const parsed = extractJson(res.text);
+  if (!parsed) return json({ error: "La IA respondió en un formato inesperado", aiStatus: "formato" }, 502);
+  return json({ ...parseOpinion(parsed, res.model), aiStatus: "ok" });
+}
+
+serve(handler);

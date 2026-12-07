@@ -425,6 +425,16 @@ export async function patternStatus(pattern: string): Promise<PatternStatus | nu
  */
 export async function familiesFor(make: string, year: number | null): Promise<{ families: string[]; bodyByFamily: Record<string, string> }> {
   if (!make) return { families: [], bodyByFamily: {} };
+  // Función SQL (migración 0005): agrupa en la base, sin el tope de 1.000 filas de la API
+  const grouped = await rpc<{ modelo_familia: string; carroceria_faro: string | null }[]>("familias_marca", {
+    p_marca: make, p_desde: year ? year - 10 : null,
+  });
+  if (Array.isArray(grouped) && grouped.length) {
+    const bodyByFamily: Record<string, string> = {};
+    for (const r of grouped) if (r.carroceria_faro) bodyByFamily[r.modelo_familia] = r.carroceria_faro;
+    return { families: grouped.map((r) => r.modelo_familia).slice(0, 150), bodyByFamily };
+  }
+  // Respaldo si la migración 0005 aún no se ejecutó
   const q: Record<string, string> = { marca: `ilike.${make.replace(/[%*,()]/g, "")}`, select: "modelo_familia,carroceria_faro", limit: "3000" };
   if (year) q.anio_homologacion = `gte.${year - 10}`;
   const rows = await select<{ modelo_familia: string; carroceria_faro: string | null }>("catalogo_vehiculos", q);

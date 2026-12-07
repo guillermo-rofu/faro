@@ -425,6 +425,16 @@ export async function patternStatus(pattern: string): Promise<PatternStatus | nu
  */
 export async function familiesFor(make: string, year: number | null): Promise<{ families: string[]; bodyByFamily: Record<string, string> }> {
   if (!make) return { families: [], bodyByFamily: {} };
+  // Función SQL (migración 0005): agrupa en la base, sin el tope de 1.000 filas de la API
+  const grouped = await rpc<{ modelo_familia: string; carroceria_faro: string | null }[]>("familias_marca", {
+    p_marca: make, p_desde: year ? year - 10 : null,
+  });
+  if (Array.isArray(grouped) && grouped.length) {
+    const bodyByFamily: Record<string, string> = {};
+    for (const r of grouped) if (r.carroceria_faro) bodyByFamily[r.modelo_familia] = r.carroceria_faro;
+    return { families: grouped.map((r) => r.modelo_familia).slice(0, 150), bodyByFamily };
+  }
+  // Respaldo si la migración 0005 aún no se ejecutó
   const q: Record<string, string> = { marca: `ilike.${make.replace(/[%*,()]/g, "")}`, select: "modelo_familia,carroceria_faro", limit: "3000" };
   if (year) q.anio_homologacion = `gte.${year - 10}`;
   const rows = await select<{ modelo_familia: string; carroceria_faro: string | null }>("catalogo_vehiculos", q);
@@ -481,7 +491,7 @@ export function fuelFromCatalog(c: string | null): "GASOLINE" | "DIESEL" | "HYBR
 // POST /functions/v1/vehicle-catalog
 //   { "action": "search",  "make": "MITSUBISHI", "text": "MONTERO 3.2 DID 4X4", "year": 2015 }
 //     → versiones candidatas del catálogo oficial de homologación (la app muestra 1 a 3 para elegir)
-//   { "action": "confirm", "vinPattern": "JMBMYV88WFJ", "catalogoId": 9912, "year": 2015, "source": "padron" }
+//   { "action": "confirm", "vinPattern": "JMBMYV88WFJ", "catalogoId": 9912, "year": 2015, "voter": "<hash>" }
 //     → registra un "voto": este patrón de VIN corresponde a esa versión. Con ≥2 padrones y ≥75 % de acuerdo
 //       el patrón queda confirmado y el próximo auto igual se identifica solo.
 // Privacidad: solo viajan los 11 primeros caracteres del VIN (modelo y planta), nunca el número de serie.
@@ -516,9 +526,12 @@ export async function handler(req: Request): Promise<Response> {
     if (!row) return json({ error: "Esa versión no existe en el catálogo" }, 404);
     const y = num(body.year);
     const source = str(body.source, 12) === "usuario" ? "usuario" : "padron";
+    // identificador anónimo de la instalación (hash): un voto por teléfono y patrón
+    const voter = str(body.voter, 128).toLowerCase();
+    if (!/^[0-9a-f]{16,128}$/.test(voter)) return json({ error: "Falta el identificador del teléfono" }, 400);
     const ok = await rpc("votar_vin_patron", {
       p_pattern: pattern, p_catalogo_id: row.id, p_marca: row.marca, p_modelo: row.modelo_familia,
-      p_anio: y && y > 1950 && y < 2100 ? Math.round(y) : null, p_fuente: source,
+      p_anio: y && y > 1950 && y < 2100 ? Math.round(y) : null, p_fuente: source, p_votante: voter,
     });
     if (ok === null) return json({ error: "No se pudo registrar" }, 502);
     const status = await patternStatus(pattern);
