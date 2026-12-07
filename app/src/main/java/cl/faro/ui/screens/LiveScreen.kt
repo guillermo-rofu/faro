@@ -21,6 +21,12 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -51,21 +57,49 @@ private val priority = listOf(
     Sensor.RPM, Sensor.SPEED, Sensor.COOLANT_TEMP, Sensor.BATTERY_VOLTAGE, Sensor.ENGINE_LOAD,
     Sensor.STFT_B1, Sensor.LTFT_B1, Sensor.STFT_B2, Sensor.LTFT_B2, Sensor.MAF, Sensor.MAP,
     Sensor.THROTTLE, Sensor.TIMING_ADVANCE, Sensor.O2_B1S1, Sensor.O2_B1S2, Sensor.LAMBDA_B1S1,
+    Sensor.FUEL_SYSTEM, Sensor.FUEL_RAIL, Sensor.BOOST_ACTUAL, Sensor.PEDAL_D,
     Sensor.INTAKE_TEMP, Sensor.OIL_TEMP, Sensor.MODULE_VOLTAGE, Sensor.FUEL_LEVEL,
 )
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LiveScreen(state: UiState, onConnect: () -> Unit) {
-    if (state.live.isEmpty()) {
-        Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-            EmptyState(
-                title = if (state.phase == Phase.CONNECTING) "Conectando…" else "Sin datos en vivo",
-                body = if (state.phase == Phase.CONNECTING) state.message else "Conecta el escáner KW905 o inicia el modo demo para ver los sensores en tiempo real.",
-            )
-            if (state.phase != Phase.CONNECTING) Button(onClick = onConnect) { Text("Conectar") }
+    var section by rememberSaveable { mutableIntStateOf(0) }
+    Column(Modifier.fillMaxSize()) {
+        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp)) {
+            Text("En vivo", style = MaterialTheme.typography.headlineMedium)
+            if (state.source.isNotBlank()) Text(state.source, style = MaterialTheme.typography.bodySmall, color = TextMuted)
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("Sensores", "Pruebas", "Cobertura").forEachIndexed { i, label ->
+                    FilterChip(selected = section == i, onClick = { section = i }, label = { Text(label) })
+                }
+            }
         }
-        return
+        Box(Modifier.weight(1f)) {
+            when {
+                state.phase != Phase.MONITORING && state.live.isEmpty() -> NotConnected(state, onConnect)
+                section == 0 -> SensorsGrid(state)
+                section == 1 -> TestsPanel(state)
+                else -> CoveragePanel(state)
+            }
+        }
     }
+}
+
+@Composable
+private fun NotConnected(state: UiState, onConnect: () -> Unit) {
+    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        EmptyState(
+            title = if (state.phase == Phase.CONNECTING) "Conectando…" else "Sin datos en vivo",
+            body = if (state.phase == Phase.CONNECTING) state.message else "Conecta el escáner KW905 o inicia el modo demo para ver sensores y hacer pruebas.",
+        )
+        if (state.phase != Phase.CONNECTING) Button(onClick = onConnect) { Text("Conectar") }
+    }
+}
+
+@Composable
+private fun SensorsGrid(state: UiState) {
     val ctx = LiveContext.from(state.live, state.ranges)
     val sensors = state.live.keys.sortedBy { s -> priority.indexOf(s).let { if (it < 0) 99 else it } }
 
@@ -76,15 +110,10 @@ fun LiveScreen(state: UiState, onConnect: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item(span = { GridItemSpan(maxLineSpan) }) {
-            Column {
-                Text("En vivo", style = MaterialTheme.typography.headlineMedium)
-                Text(state.source, style = MaterialTheme.typography.bodySmall, color = TextMuted)
-                Spacer(Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Pill(if (ctx.running) "Motor en marcha" else "Motor apagado", if (ctx.running) Ok else InfoColor)
-                    Pill(if (ctx.warm) "En temperatura" else "Calentando", if (ctx.warm) Ok else Warn)
-                    if (ctx.idle) Pill("Ralentí", Accent2)
-                }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Pill(if (ctx.running) "Motor en marcha" else "Motor apagado", if (ctx.running) Ok else InfoColor)
+                Pill(if (ctx.warm) "En temperatura" else "Calentando", if (ctx.warm) Ok else Warn)
+                if (ctx.idle) Pill("Ralentí", Accent2)
             }
         }
         items(sensors, key = { it.name }) { s ->
@@ -117,7 +146,11 @@ private fun SensorTile(sensor: Sensor, value: Double, trend: List<Double>, statu
         }
         Spacer(Modifier.height(6.dp))
         Row(verticalAlignment = Alignment.Bottom) {
-            Text(sensor.format(value), style = MaterialTheme.typography.headlineSmall)
+            Text(
+                sensor.format(value),
+                style = if (sensor.describe != null) MaterialTheme.typography.titleSmall else MaterialTheme.typography.headlineSmall,
+                maxLines = 2,
+            )
             Spacer(Modifier.width(4.dp))
             Text(sensor.unit, style = MaterialTheme.typography.bodySmall, color = TextMuted, modifier = Modifier.padding(bottom = 3.dp))
         }

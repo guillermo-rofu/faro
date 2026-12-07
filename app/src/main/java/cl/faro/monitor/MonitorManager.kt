@@ -4,6 +4,14 @@ import android.content.Context
 import cl.faro.BuildConfig
 import cl.faro.cloud.CloudClient
 import cl.faro.data.AppSettings
+import cl.faro.data.CarRecord
+import cl.faro.data.Garage
+import cl.faro.diagnosis.GuidedTest
+import cl.faro.diagnosis.GuidedTests
+import cl.faro.diagnosis.TestVerdict
+import cl.faro.obd.Coverage
+import cl.faro.obd.EcuInfo
+import cl.faro.obd.TestResult
 import cl.faro.data.HealthRecord
 import cl.faro.data.Store
 import cl.faro.diagnosis.AnalysisInput
@@ -41,6 +49,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -66,6 +75,16 @@ data class PadronState(
     val done: Boolean = false,
     val vote: VoteResult? = null,
 )
+
+/** Prueba guiada en curso o terminada. */
+data class GuidedRun(
+    val test: GuidedTest,
+    val startedAt: Long,
+    val elapsedS: Int = 0,
+    val verdict: TestVerdict? = null,
+) {
+    val running: Boolean get() = verdict == null
+}
 
 data class UiState(
     val phase: Phase = Phase.IDLE,
@@ -93,7 +112,30 @@ data class UiState(
     val vinLookupLoading: Boolean = false,
     val vinLookupMessage: String = "",
     val padron: PadronState = PadronState(),
+    // Garaje
+    val cars: List<CarRecord> = emptyList(),
+    val activeCarId: String = "",
+    /** El auto no entregó su VIN: hay que preguntar cuál es (para no usar la ficha de otro). */
+    val askWhichCar: Boolean = false,
+    // Lectura ampliada
+    val supportedPids: Set<Int> = emptySet(),
+    val permanentDtcs: List<String> = emptyList(),
+    val ecuInfo: EcuInfo? = null,
+    // Pruebas
+    val selfTests: List<TestResult>? = null,
+    val selfTestsLoading: Boolean = false,
+    val selfTestsMessage: String = "",
+    val guided: GuidedRun? = null,
+    /** Resultados de las pruebas guiadas hechas en esta sesión (el experto los considera). */
+    val guidedResults: Map<String, TestVerdict> = emptyMap(),
+    // Mecánico experto (IA)
+    val expert: cl.faro.diagnosis.ExpertOpinion? = null,
+    val expertLoading: Boolean = false,
+    val expertMessage: String = "",
 ) {
+    val coverage: Coverage get() = Coverage.of(supportedPids)
+    val activeCar: CarRecord? get() = cars.firstOrNull { it.id == activeCarId }
+
     /** Kilometraje: computador del motor (PID A6) si existe; si no, el del tablero ingresado por el usuario. */
     fun mileage(currentYear: Int): MileageReport =
         MileageCheck.evaluate(live[Sensor.ODOMETER], settings.dashboardKm, profile.year, currentYear)
@@ -120,6 +162,10 @@ object MonitorManager {
     private val cloud = CloudClient(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_ANON_KEY)
     private val requestedPrices = mutableSetOf<String>()
     @Volatile private var families = FamilyCatalog(emptyList())
+    private var garage = Garage()
+    /** Pedidos puntuales (modo 06, etc.) que se atienden entre ciclos de lectura, sin chocar con el monitoreo. */
+    private val requests = Channel<suspend (Elm327) -> Unit>(Channel.UNLIMITED)
+    private val guidedSamples = mutableListOf<Sample>()
 
     val isActive: Boolean get() = job?.isActive == true
 
@@ -127,19 +173,24 @@ object MonitorManager {
         if (store != null) return
         val s = Store(context.applicationContext)
         store = s
-        val p = s.loadProfile()
+        garage = s.loadGarage()
+        val car = garage.active ?: CarRecord(Store.newCarId()).also { garage = garage.upsert(it).copy(activeId = it.id) }
+        garage = garage.copy(activeId = car.id)
+        val p = car.profile
+        _state.update {
+            it.copy(
+                profile = p, ranges = RangeProfileFactory.build(p), history = car.history,
+                settings = withCarSettings(s.loadSettings(), car), cloudEnabled = cloud.enabled,
+                cars = garage.cars, activeCarId = car.id,
+            )
+        }
+        // La lista de modelos se carga después de poner el perfil guardado en pantalla (antes podía perderse la carrocería)
         val assets = context.applicationContext.assets
         scope.launch(Dispatchers.IO) {
             families = runCatching { FamilyCatalog.parse(assets.open("catalogo_familias.json").bufferedReader().use { it.readText() }) }
                 .getOrDefault(FamilyCatalog(emptyList()))
             val cur = _state.value.profile
-            if (cur.bodyStyle.isBlank()) withBodyStyle(cur).takeIf { it != cur }?.let { setProfile(it) }
-        }
-        _state.update {
-            it.copy(
-                profile = p, ranges = RangeProfileFactory.build(p), history = s.loadHistory(),
-                settings = s.loadSettings(), cloudEnabled = cloud.enabled,
-            )
+            if (cur.bodyStyle.isBlank()) withBodyStyle(cur).takeIf { it != cur }?.let { setProfile(it, persist = !_state.value.simulated) }
         }
     }
 
@@ -165,8 +216,8 @@ object MonitorManager {
     }
 
     fun clearHistory() {
-        store?.saveHistory(emptyList())
         _state.update { it.copy(history = emptyList()) }
+        persistActive { it.copy(history = emptyList()) }
     }
 
     /** Carrocería para la ilustración desde la lista local de modelos, si aún no la tenemos. */
@@ -176,9 +227,10 @@ object MonitorManager {
         return p.copy(bodyStyle = b.code)
     }
 
-    private fun setProfile(input: VehicleProfile) {
+    /** persist = false: solo en pantalla (simulador); el auto real guardado no se toca. */
+    private fun setProfile(input: VehicleProfile, persist: Boolean = true) {
         val p = withBodyStyle(input)
-        store?.saveProfile(p)
+        if (persist) persistActive { it.copy(profile = p) }
         val old = _state.value.profile
         val sameCar = old.make == p.make && old.model == p.model && old.year == p.year && old.tier == p.tier
         if (!sameCar) synchronized(requestedPrices) { requestedPrices.clear() }
@@ -195,6 +247,74 @@ object MonitorManager {
         val s = transform(_state.value.settings)
         store?.saveSettings(s)
         _state.update { it.copy(settings = s) }
+        // km del tablero y proyección son de cada auto
+        persistActive { it.copy(dashboardKm = s.dashboardKm, kmNext6m = s.kmNext6m, hasServiceHistory = s.hasServiceHistory) }
+    }
+
+    // ---------------- Garaje ----------------
+
+    private fun withCarSettings(s: AppSettings, c: CarRecord) =
+        s.copy(dashboardKm = c.dashboardKm, kmNext6m = c.kmNext6m, hasServiceHistory = c.hasServiceHistory)
+
+    /** El auto real guardado que está activo (durante la demo, en pantalla hay otro). */
+    private fun activeRecord(): CarRecord? = synchronized(this) { garage.active }
+
+    private fun persistActive(change: (CarRecord) -> CarRecord) {
+        val g = synchronized(this) {
+            val cur = garage.active ?: return
+            garage = garage.upsert(change(cur))
+            garage
+        }
+        store?.saveGarage(g)
+        _state.update { it.copy(cars = g.cars, activeCarId = g.activeId) }
+    }
+
+    /** Cambia el auto activo: su ficha, km del tablero e historial. */
+    fun switchCar(id: String) {
+        val g = synchronized(this) {
+            if (garage.cars.none { it.id == id }) return
+            garage = garage.copy(activeId = id).let { g ->
+                g.upsert(g.cars.first { it.id == id }.copy(lastSeen = System.currentTimeMillis()))
+            }
+            garage
+        }
+        store?.saveGarage(g)
+        val car = g.active ?: return
+        synchronized(requestedPrices) { requestedPrices.clear() }
+        _state.update {
+            it.copy(
+                cars = g.cars, activeCarId = car.id, askWhichCar = false,
+                profile = car.profile, ranges = RangeProfileFactory.build(car.profile), history = car.history,
+                settings = withCarSettings(it.settings, car), prices = emptyMap(), forecast = null,
+                padron = PadronState(), vinLookup = null, vinLookupMessage = "", expert = null, expertMessage = "",
+            )
+        }
+        scope.launch { analyze() }
+    }
+
+    /** Agrega un auto vacío y lo deja activo (se completa con el VIN, el padrón o a mano). */
+    fun addCar(): String {
+        val car = CarRecord(Store.newCarId(), lastSeen = System.currentTimeMillis())
+        synchronized(this) { garage = garage.upsert(car) }
+        switchCar(car.id)
+        return car.id
+    }
+
+    fun deleteCar(id: String) {
+        val g = synchronized(this) {
+            garage = garage.copy(cars = garage.cars.filter { it.id != id })
+            if (garage.cars.isEmpty()) garage = Garage(listOf(CarRecord(Store.newCarId())))
+            garage
+        }
+        val next = if (g.activeId == id || g.cars.none { it.id == g.activeId }) g.cars.maxByOrNull { it.lastSeen }!!.id else g.activeId
+        synchronized(this) { garage = garage.copy(activeId = next) }
+        switchCar(next)
+    }
+
+    /** Respuesta a "¿qué auto conectaste?" cuando el auto no entrega VIN. */
+    fun answerWhichCar(id: String?) {
+        if (id == null) addCar() else switchCar(id)
+        _state.update { it.copy(askWhichCar = false) }
     }
 
     // ---------------- Foto del padrón: identificación oficial y VIN aprendidos ----------------
@@ -202,8 +322,28 @@ object MonitorManager {
     /** VIN real del auto conectado (nunca el del simulador). */
     private fun scannerVin(): String? {
         val st = _state.value
-        if (st.simulated) return null
-        return (st.vin ?: st.profile.vin).takeIf { it.length == 17 }
+        val vin = if (st.simulated) activeRecord()?.profile?.vin else st.vin ?: st.profile.vin
+        return vin?.takeIf { it.length == 17 }
+    }
+
+    /** Lee la foto con ML Kit en el teléfono. Corre fuera de la pantalla: no se corta si cambias de pestaña. */
+    fun readPadron(context: Context, uri: android.net.Uri, deleteAfter: java.io.File?) {
+        if (_state.value.padron.reading) return
+        padronReading(true)
+        val app = context.applicationContext
+        scope.launch {
+            try {
+                val lines = cl.faro.ocr.PadronOcr.read(app, uri)
+                padronReading(false)
+                onPadronRead(lines)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                padronReading(false, "No se pudo leer la foto (${e.message ?: "error"}). Intenta de nuevo.")
+            } finally {
+                deleteAfter?.let { f -> runCatching { f.delete() } }
+            }
+        }
     }
 
     fun padronReading(on: Boolean, error: String = "") =
@@ -239,14 +379,16 @@ object MonitorManager {
         _state.update { it.copy(padron = it.padron.copy(searching = true, candidates = emptyList(), preselected = null)) }
         scope.launch(Dispatchers.IO) {
             val remote = if (cloud.enabled && (make.isNotBlank() || model.isNotBlank())) cloud.searchCatalog(make, model, year) else null
-            val (list, offline) = if (!remote.isNullOrEmpty()) remote.take(3) to false else localCandidates(make, model, year) to true
+            val list = if (!remote.isNullOrEmpty()) remote.take(3) else localCandidates(make, model, year)
+            val offline = remote == null && list.isNotEmpty()
             _state.update {
                 it.copy(padron = it.padron.copy(
                     searching = false, candidates = list, offline = offline,
                     preselected = CatalogCandidate.clearWinner(list)?.catalogoId,
                     message = when {
                         list.isEmpty() -> "No encontré ese modelo en el catálogo de homologación. Revisa la marca y el modelo."
-                        offline && remote == null && cloud.enabled -> "Sin conexión: usé la lista de modelos del teléfono."
+                        offline && cloud.enabled -> "Sin conexión: usé la lista de modelos del teléfono."
+                        remote != null && remote.isEmpty() -> "No encontré la versión exacta en el catálogo; reconocí el modelo con la lista del teléfono."
                         else -> ""
                     },
                 ))
@@ -271,7 +413,8 @@ object MonitorManager {
             VinCheck.MISMATCH, VinCheck.NONE -> null
         }
         val year = data.year ?: vin?.let { VinDecoder.decodeYear(it, currentYear()) }
-        val base = _state.value.profile
+        // durante la demo en pantalla está el auto de ejemplo: el padrón se aplica a tu auto guardado
+        val base = if (_state.value.simulated) activeRecord()?.profile ?: _state.value.profile else _state.value.profile
         setProfile(c.applyTo(base, year, vin ?: base.vin.takeIf { it.isNotBlank() }))
         scope.launch { analyze() }
 
@@ -286,7 +429,7 @@ object MonitorManager {
         }
         if (!canVote) return
         scope.launch(Dispatchers.IO) {
-            val vote = cloud.confirmVehicle(vin!!, c.catalogoId, year)
+            val vote = cloud.confirmVehicle(vin!!, c.catalogoId, year, voterId())
             if (vote != null) updateSettings { s -> s.copy(votedPatterns = (s.votedPatterns + pattern!!).takeLast(50)) }
             _state.update {
                 it.copy(padron = it.padron.copy(vote = vote, message = when {
@@ -297,6 +440,16 @@ object MonitorManager {
             }
             lookupVin(vin!!, refresh = true)   // completa motor y distribución sin pisar lo confirmado
         }
+    }
+
+    /** Identificador anónimo de esta instalación (un voto por teléfono y patrón; no identifica a la persona). */
+    private fun voterId(): String {
+        var id = _state.value.settings.installId
+        if (id.isBlank()) {
+            id = java.util.UUID.randomUUID().toString()
+            updateSettings { it.copy(installId = id) }
+        }
+        return CloudClient.voterHash(id)
     }
 
     // ---------------- Precios de mercado (backend: cotizaciones > Gemini > referencia) ----------------
@@ -368,7 +521,21 @@ object MonitorManager {
         if (!info.valid) return
         val current = _state.value.profile
         if (current.vin == info.vin && current.userConfirmed) return
-        setProfile(VinDecoder.toProfile(info, current))
+        if (_state.value.simulated) {
+            // Modo demo: muestra el auto de ejemplo sin borrar el tuyo ni gastar consultas a Gemini
+            setProfile(VinDecoder.toProfile(info, null), persist = false)
+            return
+        }
+        // ¿Es un auto del garaje? Se abre ese. ¿Es nuevo? Se crea uno sin tocar los demás.
+        val known = synchronized(this) { garage.byVin(info.vin) }
+        when {
+            known != null && known.id != _state.value.activeCarId -> switchCar(known.id)
+            known == null && current.vin.isNotBlank() && current.vin != info.vin -> addCar()
+            known == null && current.vin.isBlank() && !(activeRecord()?.isEmpty ?: true) && current.model.isNotBlank() -> addCar()
+        }
+        val now = _state.value.profile
+        if (now.vin == info.vin && now.userConfirmed) return
+        setProfile(VinDecoder.toProfile(info, now))
         lookupVin(info.vin)
     }
 
@@ -417,7 +584,8 @@ object MonitorManager {
             it.copy(
                 phase = Phase.CONNECTING, message = "Conectando con ${t.description}…", source = t.description,
                 simulated = t.isSimulated, live = emptyMap(), trends = emptyMap(), analysis = null,
-                storedDtcs = emptyList(), pendingDtcs = emptyList(), monitor = null,
+                storedDtcs = emptyList(), pendingDtcs = emptyList(), monitor = null, askWhichCar = false, guided = null,
+                guidedResults = emptyMap(), expert = null, expertMessage = "",
             )
         }
         try {
@@ -431,17 +599,42 @@ object MonitorManager {
             message("Leyendo VIN…")
             val vin = runCatching { elm.readVin() }.getOrNull()
             if (vin != null) onVin(vin)
-            _state.update { it.copy(vin = vin, protocol = elm.protocolDescription, supported = sensors + Sensor.BATTERY_VOLTAGE) }
+            else if (!t.isSimulated) {
+                // Sin VIN no sabemos qué auto es: si hay dudas, se pregunta en vez de usar la ficha de otro
+                val st0 = _state.value
+                if (st0.cars.size > 1 || st0.profile.vin.isNotBlank()) _state.update { it.copy(askWhichCar = true) }
+            }
+            _state.update {
+                it.copy(vin = vin, protocol = elm.protocolDescription, supported = sensors + Sensor.BATTERY_VOLTAGE,
+                    supportedPids = pids, selfTests = null, selfTestsMessage = "", ecuInfo = null, permanentDtcs = emptyList())
+            }
             readCodes(elm)
-            _state.update { it.copy(phase = Phase.MONITORING, message = "Monitoreando en vivo") }
+            message("Leyendo software del motor…")
+            val ecu = runCatching { elm.readEcuInfo() }.getOrNull()
+            _state.update { it.copy(ecuInfo = ecu, phase = Phase.MONITORING, message = "Monitoreando en vivo") }
 
             val fast = sensors.filter { it.fast }
             val slow = sensors.filter { !it.fast }
             val latest = mutableMapOf<Sensor, Double>()
             var cycle = 0
             var failures = 0
+            var slowIdx = 0
             while (currentCoroutineContext().isActive) {
-                val toRead = if (cycle % 8 == 0) fast + slow + Sensor.BATTERY_VOLTAGE else fast
+                // pedidos puntuales (autodiagnóstico, etc.)
+                while (true) {
+                    val req = requests.tryReceive().getOrNull() ?: break
+                    runCatching { req(elm) }
+                }
+                val guided = _state.value.guided?.takeIf { it.running }
+                val toRead = if (guided != null) {
+                    // durante una prueba guiada se leen solo sus sensores, lo más rápido posible
+                    guided.test.sensors.filter { it == Sensor.BATTERY_VOLTAGE || it in sensors }
+                } else {
+                    // los sensores lentos se reparten de a 3 por ciclo para no frenar la lectura en vivo
+                    val chunk = if (slow.isEmpty()) emptyList() else List(minOf(3, slow.size)) { slow[(slowIdx + it) % slow.size] }
+                    slowIdx = (slowIdx + chunk.size) % maxOf(1, slow.size)
+                    fast + chunk + (if (cycle % 8 == 0) listOf(Sensor.BATTERY_VOLTAGE) else emptyList())
+                }
                 for (s in toRead) {
                     try {
                         elm.readSensor(s)?.let { latest[s] = it }
@@ -450,7 +643,7 @@ object MonitorManager {
                         if (++failures >= 6) throw ObdException("El adaptador dejó de responder. ¿Se apagó el auto?")
                     }
                 }
-                if (cycle % 120 == 60) readCodes(elm)
+                if (guided == null && cycle % 120 == 60) readCodes(elm)
 
                 val sample = Sample(System.currentTimeMillis(), latest.toMap())
                 val trends = synchronized(samples) {
@@ -460,26 +653,116 @@ object MonitorManager {
                     latest.keys.associateWith { k -> tail.mapNotNull { it[k] } }
                 }
                 _state.update { it.copy(live = sample.v, trends = trends) }
-                if (cycle % 5 == 0) analyze()
+                if (guided != null) stepGuided(guided, sample)
+                else if (cycle % 5 == 0) analyze()
                 cycle++
-                delay(if (t.isSimulated) 250 else 40)
+                delay(if (t.isSimulated) 250 else if (guided != null) 0 else 40)
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             _state.update { it.copy(phase = Phase.ERROR, message = e.message ?: "Error de comunicación") }
         } finally {
-            t.close()
-            _state.value.analysis?.let { saveHistory(it, force = true) }
-            uploadSession()
+            runCatching { t.close() }
+            // pedidos que quedaron sin atender (la conexión se cortó)
+            while (requests.tryReceive().isSuccess) Unit
+            _state.update { it.copy(guided = it.guided?.takeIf { g -> !g.running }, selfTestsLoading = false) }
+            if (t.isSimulated) {
+                // al terminar la demo vuelve el auto real
+                activeRecord()?.let { car -> _state.update { it.copy(history = car.history) }; setProfile(car.profile, persist = false) }
+            } else {
+                _state.value.analysis?.let { saveHistory(it, force = true) }
+                uploadSession()
+            }
         }
     }
 
     private suspend fun readCodes(elm: Elm327) {
         val stored = runCatching { elm.readStoredDtcs() }.getOrDefault(emptyList())
         val pending = runCatching { elm.readPendingDtcs() }.getOrDefault(emptyList())
+        val permanent = runCatching { elm.readPermanentDtcs() }.getOrDefault(emptyList())
         val monitor = runCatching { elm.readMonitorStatus() }.getOrNull()
-        _state.update { it.copy(storedDtcs = stored, pendingDtcs = pending, monitor = monitor) }
+        _state.update { it.copy(storedDtcs = stored, pendingDtcs = pending, permanentDtcs = permanent, monitor = monitor) }
+    }
+
+    // ---------------- Pruebas ----------------
+
+    /** Autodiagnóstico del auto (modo 06): resultados de las pruebas que la ECU se hace a sí misma. */
+    fun runSelfTests() {
+        val st = _state.value
+        if (st.phase != Phase.MONITORING || st.selfTestsLoading) return
+        _state.update { it.copy(selfTestsLoading = true, selfTestsMessage = "") }
+        requests.trySend { elm ->
+            val res = runCatching { elm.readTestResults() }.getOrNull()
+            _state.update {
+                it.copy(
+                    selfTestsLoading = false, selfTests = res,
+                    selfTestsMessage = when {
+                        res == null && !elm.isCan -> "Tu auto usa un protocolo antiguo (sin CAN): no entrega resultados de autodiagnóstico."
+                        res == null -> "Tu auto no entregó resultados de autodiagnóstico."
+                        res.isEmpty() -> "Tu auto aún no tiene resultados: se generan después de manejar un rato (15–20 min de uso mixto)."
+                        else -> ""
+                    },
+                )
+            }
+        }
+    }
+
+    fun startGuided(test: GuidedTest) {
+        if (_state.value.phase != Phase.MONITORING) return
+        synchronized(guidedSamples) { guidedSamples.clear() }
+        _state.update { it.copy(guided = GuidedRun(test, System.currentTimeMillis())) }
+    }
+
+    /**
+     * Mecánico experto (IA): interpreta todo lo leído en la sesión, haya o no códigos de falla.
+     * Solo se llama cuando la persona lo pide (plan gratis de Gemini, costo 0).
+     */
+    fun askExpert() {
+        val st = _state.value
+        if (st.expertLoading) return
+        if (!cloud.enabled) {
+            _state.update { it.copy(expertMessage = "El mecánico experto necesita el servidor de Faro activo.") }
+            return
+        }
+        val snapshot = synchronized(samples) { samples.toList() }
+        if (snapshot.size < 20) {
+            _state.update { it.copy(expertMessage = "Faltan datos: deja el auto conectado al menos un minuto, idealmente manejando.") }
+            return
+        }
+        val input = AnalysisInput(snapshot, st.storedDtcs, st.pendingDtcs, st.monitor, st.profile, st.ranges, st.permanentDtcs)
+        val summary = cl.faro.diagnosis.ExpertSummary.build(input, st.analysis, st.selfTests, st.guidedResults, st.protocol)
+        val km = st.mileage(currentYear()).bestKm
+        _state.update { it.copy(expertLoading = true, expertMessage = "") }
+        scope.launch(Dispatchers.IO) {
+            try {
+                val (opinion, error) = cloud.expertDiagnosis(st.profile, km, summary)
+                _state.update { it.copy(expert = opinion ?: it.expert, expertMessage = error) }
+                opinion?.hypotheses?.flatMap { it.repairKeys }?.distinct()?.takeIf { it.isNotEmpty() }?.let { requestPrices(it) {} }
+            } finally {
+                _state.update { it.copy(expertLoading = false) }
+            }
+        }
+    }
+
+    fun cancelGuided() = _state.update { it.copy(guided = null) }
+
+    private fun stepGuided(run: GuidedRun, sample: Sample) {
+        val elapsedMs = sample.t - run.startedAt
+        val list = synchronized(guidedSamples) { guidedSamples += sample; guidedSamples.toList() }
+        if (elapsedMs < run.test.durationS * 1000L) {
+            _state.update { s -> s.copy(guided = s.guided?.takeIf { it.startedAt == run.startedAt }?.copy(elapsedS = (elapsedMs / 1000).toInt())) }
+            return
+        }
+        val verdict = GuidedTests.evaluate(run.test, list, _state.value.profile)
+        _state.update { s ->
+            s.copy(
+                guided = s.guided?.takeIf { it.startedAt == run.startedAt }?.copy(elapsedS = run.test.durationS, verdict = verdict),
+                guidedResults = if (verdict.level == cl.faro.diagnosis.TestLevel.INCONCLUSIVE) s.guidedResults else s.guidedResults + (run.test.id to verdict),
+            )
+        }
+        val keys = verdict.repairKeys
+        if (keys.isNotEmpty()) requestPrices(keys) {}
     }
 
     private fun message(m: String) = _state.update { it.copy(message = m) }
@@ -488,7 +771,7 @@ object MonitorManager {
         val snapshot = synchronized(samples) { samples.toList() }
         if (snapshot.isEmpty()) return
         val st = _state.value
-        val input = AnalysisInput(snapshot, st.storedDtcs, st.pendingDtcs, st.monitor, st.profile, st.ranges)
+        val input = AnalysisInput(snapshot, st.storedDtcs, st.pendingDtcs, st.monitor, st.profile, st.ranges, st.permanentDtcs)
         val result = DiagnosisEngine.analyze(input, System.currentTimeMillis(), currentYear(), st.prices)
         _state.update { it.copy(analysis = result) }
         saveHistory(result, force = false)
@@ -528,8 +811,9 @@ object MonitorManager {
             costMax = result.nextRepair?.cost?.max,
             dtcs = st.storedDtcs + st.pendingDtcs,
         )
+        if (st.simulated) return   // la demo no ensucia el historial de tu auto
         val list = (st.history + rec).takeLast(Store.MAX_HISTORY)
-        store?.saveHistory(list)
         _state.update { it.copy(history = list) }
+        persistActive { it.copy(history = list, lastSeen = now) }
     }
 }

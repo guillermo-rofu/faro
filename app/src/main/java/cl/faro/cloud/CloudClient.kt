@@ -11,6 +11,9 @@ import cl.faro.diagnosis.RuleEngine
 import cl.faro.obd.Sensor
 import cl.faro.purchase.CloudForecast
 import cl.faro.purchase.CloudForecastItem
+import cl.faro.diagnosis.ExpertHypothesis
+import cl.faro.diagnosis.ExpertOpinion
+import cl.faro.diagnosis.Severity
 import cl.faro.vehicle.CatalogCandidate
 import cl.faro.vehicle.VehicleProfile
 import cl.faro.vehicle.VoteResult
@@ -64,6 +67,46 @@ class CloudClient(private val baseUrl: String, private val anonKey: String) {
             Json.parseToJsonElement(text) as? JsonObject
         } catch (e: Exception) {
             null
+        }
+    }
+
+    /** Como [call], pero devuelve también el cuerpo de una respuesta de error (para mostrar el motivo). */
+    private fun callWithError(function: String, body: JsonObject, timeoutMs: Int): Pair<Int, JsonObject?> {
+        if (!enabled) return 0 to null
+        return try {
+            val conn = URL("${baseUrl.trimEnd('/')}/functions/v1/$function").openConnection() as HttpURLConnection
+            conn.requestMethod = "POST"
+            conn.connectTimeout = 10_000
+            conn.readTimeout = timeoutMs
+            conn.doOutput = true
+            conn.setRequestProperty("Content-Type", "application/json")
+            conn.setRequestProperty("Authorization", "Bearer $anonKey")
+            conn.setRequestProperty("apikey", anonKey)
+            conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            code to (runCatching { Json.parseToJsonElement(text) as? JsonObject }.getOrNull())
+        } catch (e: Exception) {
+            0 to null
+        }
+    }
+
+    /** Opinión del mecánico experto (IA) sobre el resumen de la sesión. Devuelve la opinión o el motivo del fallo. */
+    fun expertDiagnosis(profile: VehicleProfile, km: Int?, summary: JsonObject): Pair<ExpertOpinion?, String> {
+        val body = buildJsonObject {
+            put("vehicle", vehicleJson(profile))
+            km?.let { put("km", it) }
+            put("summary", summary)
+        }
+        val (code, res) = callWithError("expert-diagnosis", body, 100_000)
+        if (code in 200..299 && res != null) parseExpert(res, System.currentTimeMillis())?.let { return it to "" }
+        val why = res?.str("aiStatus")?.ifBlank { null } ?: res?.str("error")?.ifBlank { null }
+        return null to when {
+            code == 0 -> "Sin conexión con el servidor de Faro."
+            code == 404 -> "Falta crear la función expert-diagnosis en Supabase."
+            why != null -> "La IA no pudo responder: $why."
+            else -> "La IA no pudo responder (HTTP $code)."
         }
     }
 
@@ -127,7 +170,7 @@ class CloudClient(private val baseUrl: String, private val anonKey: String) {
     }
 
     /** Voto: este patrón de VIN (11 caracteres, sin número de serie) corresponde a esa versión del catálogo. */
-    fun confirmVehicle(vin: String, catalogoId: Int, year: Int?, source: String = "padron"): VoteResult? {
+    fun confirmVehicle(vin: String, catalogoId: Int, year: Int?, voter: String, source: String = "padron"): VoteResult? {
         if (vin.length < 11) return null
         val body = buildJsonObject {
             put("action", "confirm")
@@ -135,6 +178,7 @@ class CloudClient(private val baseUrl: String, private val anonKey: String) {
             put("catalogoId", catalogoId)
             year?.let { put("year", it) }
             put("source", source)
+            put("voter", voter)
         }
         val res = call("vehicle-catalog", body, 30_000) ?: return null
         if ((res["ok"] as? JsonPrimitive)?.booleanOrNull != true) return null
@@ -154,6 +198,10 @@ class CloudClient(private val baseUrl: String, private val anonKey: String) {
 
     companion object {
         private const val VIN_SALT = "faro-v1"
+
+        fun voterHash(installId: String): String =
+            MessageDigest.getInstance("SHA-256").digest(("faro-voter-v1" + installId).toByteArray())
+                .joinToString("") { "%02x".format(it) }
 
         fun vinHash(vin: String): String =
             MessageDigest.getInstance("SHA-256").digest((VIN_SALT + vin.uppercase()).toByteArray())
@@ -216,6 +264,27 @@ class CloudClient(private val baseUrl: String, private val anonKey: String) {
                 bodyStyle = s("bodyStyle"), catalogoId = i("catalogoId")?.takeIf { it > 0 },
             )
             return info.takeIf { it.hasAnyData }
+        }
+
+        fun parseExpert(res: JsonObject, now: Long): ExpertOpinion? {
+            val hyps = (res["hypotheses"] as? JsonArray)?.mapNotNull { el ->
+                val o = el as? JsonObject ?: return@mapNotNull null
+                val title = o.str("title")
+                if (title.isBlank()) null else ExpertHypothesis(
+                    title = title, system = o.str("system"), probability = o.dbl("probability").coerceIn(0.0, 1.0),
+                    severity = runCatching { Severity.valueOf(o.str("severity")) }.getOrDefault(Severity.WATCH),
+                    urgency = o.str("urgency").ifBlank { "monitorear" },
+                    evidence = o.strList("evidence"), against = o.strList("against"), confirm = o.strList("confirm"),
+                    repairKeys = o.strList("repairKeys").filter { it in RepairCatalog.items },
+                )
+            } ?: return null
+            val summary = res.str("summary")
+            if (summary.isBlank() && hyps.isEmpty()) return null
+            return ExpertOpinion(
+                summary = summary, overall = res.str("overall").ifBlank { "regular" }, confidence = res.str("confidence").ifBlank { "media" },
+                hypotheses = hyps, normalForModel = res.strList("normalForModel"), checks = res.strList("checks"),
+                suggestedTests = res.strList("suggestedTests"), dataGaps = res.strList("dataGaps"), model = res.str("model"), createdAt = now,
+            )
         }
 
         fun parseCandidates(res: JsonObject): List<CatalogCandidate> =

@@ -4,6 +4,11 @@ import android.app.Application
 import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import android.content.res.Configuration
+import androidx.compose.runtime.LaunchedEffect
+import cl.faro.ui.theme.ThemeMode
+import cl.faro.ui.theme.ThemeState
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
@@ -50,14 +55,28 @@ class FaroApp : Application() {
     override fun onCreate() {
         super.onCreate()
         MonitorManager.init(this)
+        ThemeState.mode = ThemeMode.of(MonitorManager.state.value.settings.theme)
     }
 }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
-        setContent { FaroTheme { AppRoot() } }
+        ThemeState.systemDark =
+            (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+        applySystemBars(ThemeState.palette.dark)
+        setContent {
+            // íconos de las barras del sistema claros u oscuros según el tema elegido en Faro (no el del teléfono)
+            val dark = ThemeState.palette.dark
+            LaunchedEffect(dark) { applySystemBars(dark) }
+            FaroTheme { AppRoot() }
+        }
+    }
+
+    private fun applySystemBars(dark: Boolean) {
+        val t = android.graphics.Color.TRANSPARENT
+        val style = if (dark) SystemBarStyle.dark(t) else SystemBarStyle.light(t, t)
+        enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
     }
 }
 

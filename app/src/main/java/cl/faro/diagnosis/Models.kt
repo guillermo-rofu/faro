@@ -49,6 +49,8 @@ data class AnalysisInput(
     val monitor: MonitorStatus?,
     val profile: VehicleProfile,
     val ranges: RangeProfile,
+    /** Modo 0A: códigos que el auto mantiene hasta comprobar que la falla se reparó (no se pueden borrar con un scanner). */
+    val permanentDtcs: List<String> = emptyList(),
 )
 
 data class CostRange(val min: Long, val max: Long, val expected: Long)

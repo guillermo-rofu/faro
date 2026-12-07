@@ -36,11 +36,11 @@ class SimulatedTransport(
     private val supported = setOf(
         0x01, 0x04, 0x05, 0x06, 0x07, 0x0B, 0x0C, 0x0D, 0x0E, 0x0F, 0x10, 0x11,
         0x14, 0x15, 0x1F, 0x21, 0x2F, 0x31, 0x33, 0x42, 0x46,
+        0x03, 0x30, 0x49, 0x4A, 0x4E,
     )
     private val vin = "KMHCT41BAEU123456"
     private val displacement = 1.6
     private val ambient = 18.0
-    private var lastUpstream = 0.45
 
     override suspend fun connect() {
         startMs = clock()
@@ -61,6 +61,11 @@ class SimulatedTransport(
             cmd == "0902" -> vinResponse()
             cmd == "03" -> dtcResponse(0x43, storedDtcs())
             cmd == "07" -> dtcResponse(0x47, pendingDtcs())
+            cmd == "0A" -> dtcResponse(0x4A, storedDtcs())
+            cmd == "0904" -> asciiInfo(0x04, "SIMCAL-HY-14A001", 16)
+            cmd == "0906" -> "49 06 01 1A 2B 3C 4D\r\r"
+            cmd == "090A" -> asciiInfo(0x0A, "ECM-EngineControl", 20)
+            cmd.length == 4 && cmd.startsWith("06") -> mode06(cmd.substring(2).toInt(16))
             cmd.length == 4 && cmd.startsWith("01") -> mode01(cmd.substring(2).toInt(16))
             else -> "?\r\r"
         }
@@ -130,9 +135,10 @@ class SimulatedTransport(
         }
 
         // Sonda delantera: oscila rica/pobre en lazo cerrado
+        // oscila rica/pobre ~1,5 veces por segundo real (depende del tiempo, no de cuántas veces se consulte)
         val o2up = if (!warm) 0.45 + noise(0.05) else {
-            lastUpstream = if (lastUpstream > 0.45) 0.12 + rnd.nextDouble() * 0.15 else 0.68 + rnd.nextDouble() * 0.17
-            lastUpstream
+            val realS = (clock() - startMs) / 1000.0
+            if ((realS * 3).toInt() % 2 == 0) 0.12 + rnd.nextDouble() * 0.15 else 0.68 + rnd.nextDouble() * 0.17
         }
         val o2down = if (scenario == Scenario.CATALYST && warm) 0.45 + (o2up - 0.45) * 0.85 + noise(0.03)
         else 0.66 + noise(0.02)
@@ -188,6 +194,11 @@ class SimulatedTransport(
             0x33 -> intArrayOf(95)
             0x42 -> { val v = (s.voltage * 1000).roundToInt(); intArrayOf(v shr 8, v and 0xFF) }
             0x46 -> intArrayOf(clamp8(ambient + 40))
+            0x03 -> intArrayOf(if (s.coolant < 60) 1 else if (s.throttle < 1 && s.speed > 5) 4 else 2, 0)
+            0x30 -> intArrayOf(40)
+            0x49 -> intArrayOf(clamp8((15 + s.throttle * 0.7) * 255 / 100))
+            0x4A -> intArrayOf(clamp8((7 + s.throttle * 0.35) * 255 / 100))
+            0x4E -> intArrayOf(2400 shr 8, 2400 and 0xFF)
             else -> return "NO DATA\r\r"
         }
         return "41 %02X %s\r\r".format(pid, hex(*data))
@@ -202,6 +213,35 @@ class SimulatedTransport(
         if (supported.any { it > base + 0x20 }) bytes[3] = bytes[3] or 0x01
         if (bytes.all { it == 0 }) return "NO DATA\r\r"
         return "41 %02X %s\r\r".format(base, hex(*bytes))
+    }
+
+    private fun asciiInfo(type: Int, text: String, len: Int): String {
+        val payload = listOf(0x49, type, 0x01) + text.padEnd(len, '\u0000').map { it.code }
+        return payload.chunked(7).mapIndexed { i, c -> "$i: ${hex(*c.toIntArray())}" }.joinToString("\r", prefix = "%03X\r".format(payload.size)) + "\r\r"
+    }
+
+    /** Modo 06: catalizador, sonda O2 y fallas de encendido por cilindro (con un resultado malo según el escenario). */
+    private fun mode06(mid: Int): String {
+        val records = mapOf(
+            0x01 to listOf(intArrayOf(0x01, 0x01, 0x0B, 0x01, 0xC2, 0x00, 0x00, 0x02, 0x58)),   // umbral 450 mV
+            0x21 to listOf(intArrayOf(0x21, 0x80, 0x01, 0x00, if (scenario == Scenario.CATALYST) 0xD0 else 0x40, 0x00, 0x00, 0x00, 0x99)),
+            0xA2 to listOf(intArrayOf(0xA2, 0x0B, 0x24, 0x00, 0x00, 0x00, 0x00, 0x00, 0x1E)),
+            0xA3 to listOf(intArrayOf(0xA3, 0x0B, 0x24, 0x00, if (scenario == Scenario.MISFIRE) 0x42 else 0x01, 0x00, 0x00, 0x00, 0x1E)),
+            0xA4 to listOf(intArrayOf(0xA4, 0x0B, 0x24, 0x00, 0x00, 0x00, 0x00, 0x00, 0x1E)),
+            0xA5 to listOf(intArrayOf(0xA5, 0x0B, 0x24, 0x00, 0x02, 0x00, 0x00, 0x00, 0x1E)),
+        )
+        if (mid % 0x20 == 0) {
+            val bytes = IntArray(4)
+            for (m in records.keys) {
+                val idx = m - mid - 1
+                if (idx in 0..31) bytes[idx / 8] = bytes[idx / 8] or (1 shl (7 - idx % 8))
+            }
+            if (records.keys.any { it > mid + 0x20 }) bytes[3] = bytes[3] or 0x01
+            if (bytes.all { it == 0 }) return "NO DATA\r\r"
+            return "46 %02X %s\r\r".format(mid, hex(*bytes))
+        }
+        val recs = records[mid] ?: return "NO DATA\r\r"
+        return "46 " + recs.joinToString(" ") { hex(*it) } + "\r\r"
     }
 
     private fun vinResponse(): String {

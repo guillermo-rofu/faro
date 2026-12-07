@@ -63,7 +63,7 @@ fun PurchaseScreen(state: UiState, onConnect: () -> Unit) {
     val context = LocalContext.current
     val year = remember { Calendar.getInstance().get(Calendar.YEAR) }
     val ecuKm = state.live[Sensor.ODOMETER]
-    var km by rememberSaveable { mutableStateOf(state.settings.dashboardKm?.toString() ?: "") }
+    var km by rememberSaveable(state.activeCarId) { mutableStateOf(state.settings.dashboardKm?.toString() ?: "") }
     var kmNext by rememberSaveable { mutableStateOf(state.settings.kmNext6m.toString()) }
     var history by rememberSaveable { mutableStateOf(state.settings.hasServiceHistory) }
     val mileage = MileageCheck.evaluate(ecuKm, km.toIntOrNull(), state.profile.year, year)

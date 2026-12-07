@@ -28,8 +28,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -42,7 +40,6 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import cl.faro.monitor.MonitorManager
 import cl.faro.monitor.PadronState
-import cl.faro.ocr.PadronOcr
 import cl.faro.ui.components.Pill
 import cl.faro.ui.components.SectionCard
 import cl.faro.ui.theme.Accent
@@ -53,9 +50,6 @@ import cl.faro.ui.theme.TextMuted
 import cl.faro.ui.theme.Warn
 import cl.faro.vehicle.BodyStyle
 import cl.faro.vehicle.VinCheck
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.io.File
 
 /** Archivo temporal en la caché para la foto (se borra después de leerla). */
@@ -68,23 +62,11 @@ private fun newPhotoUri(context: Context): Uri {
 @Composable
 fun PadronCard(ps: PadronState) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var photoUri by remember { mutableStateOf<Uri?>(null) }
+    // rememberSaveable: si Android cierra Faro mientras la cámara está abierta, la foto no se pierde
+    var photoUri by rememberSaveable { mutableStateOf<Uri?>(null) }
+    val photoFile = File(context.cacheDir, "padron/padron.jpg")
 
-    fun read(uri: Uri, deleteAfter: Boolean) {
-        MonitorManager.padronReading(true)
-        scope.launch {
-            try {
-                val lines = PadronOcr.read(context, uri)
-                MonitorManager.padronReading(false)
-                MonitorManager.onPadronRead(lines)
-            } catch (e: Exception) {
-                MonitorManager.padronReading(false, "No se pudo leer la foto (${e.message ?: "error"}). Intenta de nuevo.")
-            } finally {
-                if (deleteAfter) withContext(Dispatchers.IO) { runCatching { File(context.cacheDir, "padron/padron.jpg").delete() } }
-            }
-        }
-    }
+    fun read(uri: Uri, deleteAfter: Boolean) = MonitorManager.readPadron(context, uri, if (deleteAfter) photoFile else null)
 
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
         val uri = photoUri

@@ -55,6 +55,8 @@ object RuleEngine {
             list.mapNotNull(f).takeIf { it.size >= minN }?.let { Stats(it) }
 
         fun totalTrim(s: Sample, bank: Int): Double? {
+            // En lazo abierto (motor frío, plena carga, freno motor) las correcciones no significan nada
+            s[Sensor.FUEL_SYSTEM]?.let { if (it.toInt() != 2 && it.toInt() != 16) return null }
             val st = if (bank == 1) s[Sensor.STFT_B1] else s[Sensor.STFT_B2]
             val lt = if (bank == 1) s[Sensor.LTFT_B1] else s[Sensor.LTFT_B2]
             if (st == null && lt == null) return null
@@ -83,6 +85,12 @@ object RuleEngine {
         boost(v)?.let(out::add)
         oilTemp(v)?.let(out::add)
         codesCleared(v)?.let(out::add)
+        permanentCodes(v)?.let(out::add)
+        boostTracking(v)?.let(out::add)
+        railPressure(v)?.let(out::add)
+        egrError(v)?.let(out::add)
+        dpfLoad(v)?.let(out::add)
+        catalystTemp(v)?.let(out::add)
         return out
     }
 
@@ -397,7 +405,8 @@ object RuleEngine {
 
     private fun boost(v: View): Finding? {
         if (!v.r.isTurbo && !v.r.isDiesel) return null
-        val map = v.stats(v.highLoad, Sensor.MAP, 8) ?: return null
+        // el PID 0x87 mide sobre 255 kPa; el 0x0B se satura con turbos de alta presión
+        val map = v.statsOf(v.highLoad, 8) { it[Sensor.MAP_HI] ?: it[Sensor.MAP] } ?: return null
         val baro = v.latest(Sensor.BARO) ?: 100.0
         val boost = map.mean - baro
         if (boost >= 25) return null
@@ -425,17 +434,133 @@ object RuleEngine {
 
     private fun codesCleared(v: View): Finding? {
         val m = v.input.monitor ?: return null
-        val km = v.latest(Sensor.DIST_SINCE_CLEAR) ?: return null
-        if (km >= 100 || m.monitorsIncomplete < 2) return null
+        val km = v.latest(Sensor.DIST_SINCE_CLEAR)
+        val warmups = v.latest(Sensor.WARMUPS_SINCE_CLEAR)
+        val minutes = v.latest(Sensor.TIME_SINCE_CLEAR)
+        val recent = (km != null && km < 100) || (warmups != null && warmups < 5) || (minutes != null && minutes < 120)
+        if (!recent || m.monitorsIncomplete < 2) return null
+        val ago = when {
+            km != null -> "${km.toInt()} km"
+            minutes != null -> "${minutes.toInt()} minutos de motor"
+            else -> "${warmups!!.toInt()} calentamientos del motor"
+        }
         return Finding(
             id = "codes_cleared", title = "Códigos de falla borrados recientemente", system = VehicleSystem.EMISSIONS,
             severity = Severity.WATCH, confidence = 0.8,
             evidence = listOf(
-                "Los códigos se borraron hace ${km.toInt()} km.",
+                "Los códigos se borraron hace $ago.",
                 "${m.monitorsIncomplete} de ${m.monitorsAvailable} autodiagnósticos del auto aún no terminan.",
             ),
             causes = emptyList(),
             recommendation = "Si estás comprando este auto, pregunta por qué se borraron. Vuelve a escanear después de 100–200 km de uso mixto.",
+        )
+    }
+
+    // ---------------- Reglas con sensores que no necesitan código de falla (v0.8) ----------------
+
+    /** Turbo: presión real vs la que pide la ECU (PID 0x70). Detecta fugas y actuador VGT trabado antes del check engine. */
+    private fun boostTracking(v: View): Finding? {
+        val pairs = v.warm.mapNotNull { s ->
+            val cmd = s[Sensor.BOOST_CMD] ?: return@mapNotNull null
+            val act = s[Sensor.BOOST_ACTUAL] ?: return@mapNotNull null
+            val baro = s[Sensor.BARO] ?: 100.0
+            if (cmd < baro + 20) null else cmd to act          // solo cuando la ECU pide sobrepresión
+        }
+        if (pairs.size < 8) return null
+        val gap = pairs.map { it.first - it.second }.average()
+        return when {
+            gap > 20 -> Finding(
+                id = "boost_under", title = "El turbo no alcanza la presión que pide el motor", system = VehicleSystem.FUEL_AIR,
+                severity = Severity.WARNING, confidence = 0.65,
+                evidence = listOf("Con el turbo exigido, la presión real queda en promedio ${gap.toInt()} kPa bajo la comandada (${pairs.size} lecturas)."),
+                causes = listOf(Cause("boost_leak", 0.45), Cause("turbo_actuator", 0.35), Cause("turbo_replace", 0.2)),
+                recommendation = "Revisar mangueras e intercooler con el motor caliente; luego el actuador del turbo (VGT o wastegate).",
+                relatedDtcs = setOf("P0299", "P2263"),
+            )
+            gap < -25 -> Finding(
+                id = "boost_over", title = "El turbo entrega más presión de la pedida", system = VehicleSystem.FUEL_AIR,
+                severity = Severity.WARNING, confidence = 0.6,
+                evidence = listOf("La presión real supera a la comandada en ${(-gap).toInt()} kPa en promedio."),
+                causes = listOf(Cause("turbo_actuator", 0.65), Cause("map_sensor", 0.2), Cause("turbo_replace", 0.15)),
+                recommendation = "Típico de geometría variable trabada por hollín o actuador defectuoso. Evitar exigir el motor hasta revisarlo.",
+                relatedDtcs = setOf("P0234"),
+            )
+            else -> null
+        }
+    }
+
+    /** Diésel: presión del riel en ralentí caliente. Baja = bomba, filtro o inyectores con retorno excesivo. */
+    private fun railPressure(v: View): Finding? {
+        if (!v.r.isDiesel) return null
+        val rail = v.statsOf(v.warmIdle, 10) { it[Sensor.FUEL_RAIL] ?: it[Sensor.FUEL_RAIL_ABS] } ?: return null
+        if (rail.mean >= 18) return null
+        return Finding(
+            id = "rail_low", title = "Presión del riel de combustible baja en ralentí", system = VehicleSystem.FUEL_AIR,
+            severity = Severity.WARNING, confidence = 0.55,
+            evidence = listOf("Promedio en ralentí: ${"%.0f".format(Locale.US, rail.mean)} MPa (en riel común suele estar sobre 20 MPa)."),
+            causes = listOf(Cause("fuel_filter", 0.35), Cause("injector_replace", 0.35), Cause("fuel_pressure_regulator", 0.3)),
+            recommendation = "Cambiar el filtro de combustible es lo primero y lo más barato. Si sigue, pedir prueba de retorno de inyectores.",
+            relatedDtcs = setOf("P0087", "P0093"),
+        )
+    }
+
+    /** EGR que no sigue lo comandado (PID 0x2D): suele ser hollín, sobre todo en diésel. */
+    private fun egrError(v: View): Finding? {
+        val err = v.statsOf(v.warm) { s -> if ((s[Sensor.EGR_CMD] ?: 0.0) > 5) s[Sensor.EGR_ERROR] else null } ?: return null
+        if (abs(err.mean) < 15) return null
+        return Finding(
+            id = "egr_error", title = "La válvula EGR no sigue lo que pide el motor", system = VehicleSystem.EMISSIONS,
+            severity = Severity.WATCH, confidence = 0.6,
+            evidence = listOf("Error promedio de la EGR: ${pct(err.mean)} mientras estaba comandada."),
+            causes = listOf(Cause("egr_valve", 0.7), Cause("carbon_cleaning", 0.2), Cause("wiring_repair", 0.1)),
+            recommendation = "Limpiar la válvula EGR suele resolverlo; si está agarrotada, cambiarla.",
+            relatedDtcs = setOf("P0400", "P0401", "P0403", "P0404"),
+        )
+    }
+
+    /** Filtro de partículas (diésel): presión diferencial alta en ralentí = filtro saturado de hollín. */
+    private fun dpfLoad(v: View): Finding? {
+        if (!v.r.isDiesel) return null
+        val dp = v.stats(v.warmIdle, Sensor.DPF_DELTA_P, 10) ?: return null
+        if (dp.mean <= 4.0) return null
+        return Finding(
+            id = "dpf_loaded", title = "Filtro de partículas cargado de hollín", system = VehicleSystem.EMISSIONS,
+            severity = if (dp.mean > 8) Severity.WARNING else Severity.WATCH, confidence = 0.6,
+            evidence = listOf("Presión diferencial en ralentí: ${"%.1f".format(Locale.US, dp.mean)} kPa (limpio: bajo 2 kPa)."),
+            causes = listOf(Cause("dpf_service", 0.7), Cause("egr_valve", 0.15), Cause("injector_replace", 0.15)),
+            recommendation = "Un trayecto de 20 minutos en carretera a velocidad constante ayuda a que se regenere solo. Si no baja, regeneración forzada en taller.",
+            relatedDtcs = setOf("P2002", "P2463", "P244A"),
+        )
+    }
+
+    /** Catalizador sobre 900 °C: combustible sin quemar llegando al escape (fallas de encendido o mezcla rica). */
+    private fun catalystTemp(v: View): Finding? {
+        if (v.r.isDiesel) return null
+        val t = v.stats(v.warm, Sensor.CAT_TEMP_B1S1, 8) ?: return null
+        if (t.max <= 900) return null
+        return Finding(
+            id = "cat_hot", title = "Catalizador sobrecalentado", system = VehicleSystem.EMISSIONS,
+            severity = Severity.WARNING, confidence = 0.6,
+            evidence = listOf("Temperatura máxima del catalizador: ${t.max.toInt()} °C (sobre 900 °C se daña en poco tiempo)."),
+            causes = listOf(Cause("ignition_coil", 0.35), Cause("spark_plugs", 0.3), Cause("injector_cleaning", 0.2), Cause("catalytic_converter", 0.15)),
+            recommendation = "No exigir el motor. Revisar bujías y bobinas: una falla de encendido manda combustible crudo al catalizador.",
+        )
+    }
+
+    /** Códigos permanentes sin códigos guardados: alguien borró las fallas pero el auto aún no confirma la reparación. */
+    private fun permanentCodes(v: View): Finding? {
+        val perm = v.input.permanentDtcs.filter { it !in v.input.storedDtcs }
+        if (perm.isEmpty()) return null
+        return Finding(
+            id = "permanent_dtc", title = "Fallas borradas que el auto aún recuerda", system = VehicleSystem.EMISSIONS,
+            severity = Severity.WARNING, confidence = 0.85,
+            evidence = listOf(
+                "Códigos permanentes: ${perm.joinToString(", ")}.",
+                "Un scanner no puede borrar estos códigos: desaparecen solo cuando el auto comprueba que la falla se reparó.",
+            ),
+            causes = emptyList(),
+            recommendation = "Si estás comprando este auto, exige la boleta de la reparación de ${perm.first()}. Si no la hay, la falla probablemente sigue ahí.",
+            relatedDtcs = perm.toSet(),
         )
     }
 

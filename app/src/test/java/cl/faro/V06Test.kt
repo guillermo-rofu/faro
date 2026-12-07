@@ -142,4 +142,24 @@ class CatalogAppTest {
         assertTrue(CarGeometry.of(BodyStyle.OFFROAD).spare)
         assertEquals(BodyStyle.PICKUP, BodyStyle.fromCode("pickup"))
     }
+
+    @Test fun fichaVinNoPisaLaVersionDelPadron() {
+        val padron = VehicleProfile(vin = "JMBMYV88WFJ400265", make = "Mitsubishi", model = "Montero", year = 2015,
+            trim = "Montero 3,2 DID 4x4 T/A", transmission = "Automática", identifiedBy = "padron", userConfirmed = true, bodyStyle = "4x4")
+        val res = Json.parseToJsonElement("""{"make":"MITSUBISHI","model":"Pajero","trim":"GLS","transmission":"Manual","timingDrive":"chain","bodyStyle":"SUV"}""") as JsonObject
+        val p = CloudClient.parseVehicleInfo(res)!!.applyTo(padron)
+        assertEquals("Montero", p.model)
+        assertEquals("Montero 3,2 DID 4x4 T/A", p.trim)
+        assertEquals("Automática", p.transmission)
+        assertEquals("4x4", p.bodyStyle)
+        assertEquals("chain", p.timingDrive)   // lo que el padrón no trae, sí se completa
+    }
+
+    @Test fun votanteAnonimoEstable() {
+        val a = CloudClient.voterHash("123e4567-e89b-12d3-a456-426614174000")
+        assertEquals(64, a.length)
+        assertEquals(a, CloudClient.voterHash("123e4567-e89b-12d3-a456-426614174000"))
+        assertFalse(a == CloudClient.voterHash("otro"))
+        assertTrue(a.matches(Regex("^[0-9a-f]+$")))
+    }
 }

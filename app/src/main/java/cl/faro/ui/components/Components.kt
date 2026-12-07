@@ -49,7 +49,12 @@ import cl.faro.ui.theme.severityColor
 
 /** Símbolo de Faro (lente + tres haces), dibujado en vector para cualquier tamaño. */
 @Composable
-fun FaroMark(modifier: Modifier = Modifier, color: Color = cl.faro.ui.theme.Accent, core: Color = Color(0xFFF4F7F9)) {
+fun FaroMark(
+    modifier: Modifier = Modifier,
+    color: Color = cl.faro.ui.theme.Accent,
+    core: Color = cl.faro.ui.theme.TextPrimary,
+    beam: Color = cl.faro.ui.theme.Beam,
+) {
     Canvas(modifier) {
         val k = this.size.width / 120f
         val c = Offset(36f * k, 36f * k + (this.size.height - 72f * k) / 2f)
@@ -62,7 +67,7 @@ fun FaroMark(modifier: Modifier = Modifier, color: Color = cl.faro.ui.theme.Acce
             Offset(68f, 50f) to Offset(104f, 63f),
         )
         rays.forEach { (a, b) ->
-            drawLine(color, Offset(a.x * k, a.y * k + dy), Offset(b.x * k, b.y * k + dy), strokeWidth = 7f * k, cap = StrokeCap.Round)
+            drawLine(beam, Offset(a.x * k, a.y * k + dy), Offset(b.x * k, b.y * k + dy), strokeWidth = 7f * k, cap = StrokeCap.Round)
         }
     }
 }
@@ -208,13 +213,15 @@ fun CarIllustration(
         fun p(d: String) = PathParser().parsePathString(d).toPath()
         Triple(p(g.body), p(g.windows), p(g.rays))
     }
-    val body = Color(0xFF1A2430); val edge = Color(0xFF2B3644); val dark = Color(0xFF0E141B); val rim = Color(0xFF3A4757)
+    // colores del auto según el tema (claro: auto blanco; oscuro: auto azul noche)
+    val pal = cl.faro.ui.theme.ThemeState.palette
+    val body = pal.carBody; val edge = pal.carEdge; val dark = pal.carGlass; val rim = pal.carRim
     Canvas(modifier) {
         val k = minOf(size.width / cl.faro.vehicle.CarGeometry.WIDTH, size.height / cl.faro.vehicle.CarGeometry.HEIGHT)
         val dx = (size.width - cl.faro.vehicle.CarGeometry.WIDTH * k) / 2f
         val dy = (size.height - cl.faro.vehicle.CarGeometry.HEIGHT * k) / 2f
         withTransform({ translate(dx, dy); scale(k, k, Offset.Zero) }) {
-            drawOval(Color(0x592EE6C5), topLeft = Offset(40f, 112f), size = Size(270f, 12f))
+            drawOval(cl.faro.ui.theme.Accent.copy(alpha = 0.12f), topLeft = Offset(40f, 112f), size = Size(270f, 12f))
             if (g.spare) {
                 drawCircle(dark, 15f, Offset(28f, 62f)); drawCircle(rim, 15f, Offset(28f, 62f), style = Stroke(5f))
             }

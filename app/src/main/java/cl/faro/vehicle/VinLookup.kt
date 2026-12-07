@@ -57,9 +57,10 @@ data class VinLookup(
                 else -> p.fuel
             } else p.fuel,
             aspiration = if (!confirmed && turbo != null) (if (turbo) Aspiration.TURBO else Aspiration.NATURAL) else p.aspiration,
-            trim = trim ?: p.trim,
+            // la versión y transmisión elegidas desde el padrón (catálogo oficial) mandan sobre NHTSA/Gemini
+            trim = if (p.identifiedBy == "padron" && p.trim.isNotBlank()) p.trim else trim ?: p.trim,
             engine = engine ?: p.engine,
-            transmission = transmission ?: p.transmission,
+            transmission = if (p.identifiedBy == "padron" && p.transmission.isNotBlank()) p.transmission else transmission ?: p.transmission,
             timingDrive = if (timingDrive == "chain" || timingDrive == "belt") timingDrive else p.timingDrive,
             bodyStyle = if (p.identifiedBy == "padron" && p.bodyStyle.isNotBlank()) p.bodyStyle else bodyStyle ?: p.bodyStyle,
             catalogoId = if (p.catalogoId == 0 && catalogoId != null) catalogoId else p.catalogoId,

@@ -85,8 +85,8 @@ fun DiagnosisScreen(state: UiState) {
                 }
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    if (state.cloudEnabled) "Prediagnóstico calculado en tu teléfono. Los precios vienen de cotizaciones reales cuando existen, o de IA con búsqueda web; el taller debe confirmarlos."
-                    else "Prediagnóstico calculado en tu teléfono a partir de los sensores. Los costos son referenciales en CLP y el taller debe confirmarlos.",
+                    if (state.cloudEnabled) "Prediagnóstico calculado en tu teléfono con los sensores, haya o no códigos de falla. Los precios vienen de cotizaciones reales cuando existen, o de IA con búsqueda web; el taller debe confirmarlos."
+                    else "Prediagnóstico calculado en tu teléfono con los sensores, haya o no códigos de falla. Los costos son referenciales en CLP y el taller debe confirmarlos.",
                     style = MaterialTheme.typography.bodySmall, color = TextMuted,
                 )
             }
@@ -94,6 +94,7 @@ fun DiagnosisScreen(state: UiState) {
         if (state.monitor != null || state.storedDtcs.isNotEmpty() || state.pendingDtcs.isNotEmpty()) {
             item { CodesCard(state) }
         }
+        if (a != null) item { ExpertCard(state) }
         when {
             a == null -> item { EmptyState("Aún no hay análisis", "Conecta el escáner o inicia el modo demo. El primer resultado aparece en segundos y mejora a medida que manejas.") }
             a.findings.isEmpty() -> item {

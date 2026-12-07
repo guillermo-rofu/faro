@@ -46,6 +46,8 @@ import cl.faro.ui.theme.Accent2
 import cl.faro.ui.theme.Crit
 import cl.faro.ui.theme.Ok
 import cl.faro.ui.theme.TextMuted
+import cl.faro.ui.theme.ThemeMode
+import cl.faro.ui.theme.ThemeState
 import cl.faro.ui.theme.scoreColor
 import cl.faro.vehicle.Aspiration
 import cl.faro.vehicle.BodyStyle
@@ -87,6 +89,8 @@ fun VehicleScreen(state: UiState) {
                 )
             }
         }
+        item { WhichCarBanner(state) }
+        item { GarageCard(state) }
         item { Column {
             CarIllustration(
                 BodyStyle.fromCode(p.bodyStyle),
@@ -240,6 +244,27 @@ fun VehicleScreen(state: UiState) {
         }
         val mileage = state.mileage(currentYear)
         if (mileage.bestKm != null && mileage.flags.isNotEmpty()) item { MileageCard(mileage) }
+        item {
+            SectionCard(title = "Apariencia") {
+                Text(
+                    "Claro se lee mejor a pleno sol; oscuro descansa la vista de noche. Automático sigue la configuración del teléfono.",
+                    style = MaterialTheme.typography.bodySmall, color = TextMuted,
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ThemeMode.entries.forEach { m ->
+                        FilterChip(
+                            selected = ThemeState.mode == m,
+                            onClick = {
+                                ThemeState.mode = m
+                                MonitorManager.updateSettings { it.copy(theme = m.code) }
+                            },
+                            label = { Text(m.label) },
+                        )
+                    }
+                }
+            }
+        }
         item {
             SectionCard(title = "Datos y privacidad") {
                 Text(

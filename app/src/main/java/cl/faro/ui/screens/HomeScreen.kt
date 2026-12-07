@@ -58,6 +58,7 @@ fun HomeScreen(state: UiState, onConnect: () -> Unit, onStop: () -> Unit, onOpen
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item { Header(state, onConnect, onStop) }
+        if (state.askWhichCar) item { WhichCarBanner(state) }
         item {
             CarIllustration(
                 cl.faro.vehicle.BodyStyle.fromCode(state.profile.bodyStyle),

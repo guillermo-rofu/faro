@@ -61,6 +61,36 @@ class Elm327(private val transport: ObdTransport) {
 
     suspend fun readPendingDtcs(): List<String> = ElmParser.parseDtcs(transport.send("07", 4_000), 7, isCan)
 
+    /** Modo 0A: códigos permanentes (CAN, 2010+ aprox.). Vacío si el auto no lo soporta. */
+    suspend fun readPermanentDtcs(): List<String> =
+        if (isCan) ElmParser.parseDtcs(transport.send("0A", 4_000), 0x0A, isCan) else emptyList()
+
+    /** Modo 09: software de la ECU (CALID), su huella (CVN) y el nombre del módulo. */
+    suspend fun readEcuInfo(): EcuInfo? {
+        if (!isCan) return null
+        val cal = runCatching { Mode09.parseAscii(transport.send("0904", 4_000), 0x04, 16) }.getOrDefault(emptyList())
+        val cvn = runCatching { Mode09.parseCvn(transport.send("0906", 4_000)) }.getOrDefault(emptyList())
+        val name = runCatching { Mode09.parseAscii(transport.send("090A", 4_000), 0x0A, 20) }.getOrDefault(emptyList())
+        return if (cal.isEmpty() && cvn.isEmpty() && name.isEmpty()) null else EcuInfo(cal, cvn, name)
+    }
+
+    /** Modo 06: resultados de los autodiagnósticos del auto. Solo CAN. */
+    suspend fun readTestResults(): List<TestResult>? {
+        if (!isCan) return null
+        val mids = mutableSetOf<Int>()
+        var base = 0x00
+        while (base <= 0xE0) {
+            val support = Mode06.parseSupport(transport.send("06%02X".format(base), 3_000), base) ?: break
+            mids += support
+            if ((base + 0x20) !in support) break
+            base += 0x20
+        }
+        if (mids.isEmpty()) return null
+        return mids.filter { it % 0x20 != 0 }.sorted().flatMap { mid ->
+            runCatching { Mode06.parse(transport.send("06%02X".format(mid), 3_000)) }.getOrDefault(emptyList())
+        }
+    }
+
     suspend fun readMonitorStatus(): MonitorStatus? =
         ElmParser.parseMode01(transport.send("0101", 1_500), 0x01, 4)?.let { ElmParser.decodeMonitorStatus(it) }
 }

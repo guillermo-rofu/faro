@@ -27,7 +27,42 @@ data class AppSettings(
     val kmNext6m: Int = 7_500,
     val hasServiceHistory: Boolean = false,
     val votedPatterns: List<String> = emptyList(),   // patrones de VIN (11 car.) ya confirmados con un padrón desde este teléfono
+    val installId: String = "",                      // aleatorio, solo para contar un voto por teléfono
+    val theme: String = "auto",                      // auto | light | dark
 )
+
+/** Un auto del garaje: su ficha, su kilometraje de tablero y su historial de salud. */
+@Serializable
+data class CarRecord(
+    val id: String,
+    val profile: VehicleProfile = VehicleProfile(),
+    val dashboardKm: Int? = null,
+    val kmNext6m: Int = 7_500,
+    val hasServiceHistory: Boolean = false,
+    val history: List<HealthRecord> = emptyList(),
+    val lastSeen: Long = 0,
+) {
+    val isEmpty: Boolean get() = profile.vin.isBlank() && profile.model.isBlank() && history.isEmpty()
+
+    /** Nombre corto para mostrar: "Mitsubishi Montero 2015". */
+    fun title(): String {
+        val p = profile
+        val name = listOf(p.make.takeIf { it.isNotBlank() && it != "Vehículo" }, p.model.takeIf { it.isNotBlank() }).filterNotNull().joinToString(" ")
+        return when {
+            name.isBlank() && p.vin.isNotBlank() -> "Auto ${p.vin.takeLast(6)}"
+            name.isBlank() -> "Auto nuevo"
+            p.year > 0 -> "$name ${p.year}"
+            else -> name
+        }
+    }
+}
+
+@Serializable
+data class Garage(val cars: List<CarRecord> = emptyList(), val activeId: String = "") {
+    val active: CarRecord? get() = cars.firstOrNull { it.id == activeId } ?: cars.firstOrNull()
+    fun upsert(c: CarRecord) = copy(cars = if (cars.any { it.id == c.id }) cars.map { if (it.id == c.id) c else it } else cars + c)
+    fun byVin(vin: String) = cars.firstOrNull { it.profile.vin.equals(vin, ignoreCase = true) }
+}
 
 /** Persistencia local simple en archivos JSON (sin servidor, sin costo). */
 class Store(context: Context) {
@@ -37,6 +72,30 @@ class Store(context: Context) {
     private val profileFile get() = File(dir, "vehicle_profile.json")
     private val historyFile get() = File(dir, "health_history.json")
     private val settingsFile get() = File(dir, "settings.json")
+    private val garageFile get() = File(dir, "garage.json")
+
+    /**
+     * Garaje de autos. La primera vez se arma con el auto único de versiones anteriores
+     * (ficha, historial y km del tablero), así nadie pierde datos al actualizar.
+     */
+    fun loadGarage(): Garage {
+        runCatching { json.decodeFromString<Garage>(garageFile.readText()) }.getOrNull()
+            ?.takeIf { it.cars.isNotEmpty() }?.let { return it }
+        val s = loadSettings()
+        val first = CarRecord(
+            id = newCarId(), profile = loadProfile(), dashboardKm = s.dashboardKm, kmNext6m = s.kmNext6m,
+            hasServiceHistory = s.hasServiceHistory, history = loadHistory(), lastSeen = System.currentTimeMillis(),
+        )
+        return Garage(listOf(first), first.id).also { saveGarage(it) }
+    }
+
+    fun saveGarage(g: Garage) {
+        runCatching {
+            val tmp = File(dir, "garage.json.tmp")
+            tmp.writeText(json.encodeToString(g))
+            if (!tmp.renameTo(garageFile)) { garageFile.writeText(tmp.readText()); tmp.delete() }
+        }
+    }
 
     fun loadSettings(): AppSettings =
         runCatching { json.decodeFromString<AppSettings>(settingsFile.readText()) }.getOrDefault(AppSettings())
@@ -61,5 +120,6 @@ class Store(context: Context) {
 
     companion object {
         const val MAX_HISTORY = 300
+        fun newCarId(): String = java.util.UUID.randomUUID().toString().take(8)
     }
 }
