@@ -386,3 +386,52 @@ class ExpertV09Test {
         assertEquals("confirma", o.patternReview.single().verdict)
     }
 }
+
+class PlainLanguageTest {
+    private val allIds = listOf(
+        "lean", "rich", "bank_imbalance", "rough_idle", "high_idle", "low_idle", "maf_low", "maf_high", "map_idle_high", "timing_retard",
+        "overheat", "thermostat_open", "oil_hot", "charging_low", "charging_high", "battery_weak", "o2_upstream", "catalyst", "cat_hot",
+        "egr_error", "dpf_loaded", "codes_cleared", "permanent_dtc", "underboost", "boost_under", "boost_over", "rail_low",
+        "cold_rich", "temp_sensor_mismatch", "oil_coolant_gap", "ground_fault", "o2_dead", "rail_no_build", "intercooler_hot",
+        "egr_soot_turbo", "misfire_cyl", "catalyst_confirmed",
+        "trend_battery", "trend_fuel_trim", "trend_throttle", "trend_coolant", "trend_warmup", "trend_air_filter", "trend_rail",
+    )
+    private fun pf(f: Finding) = cl.faro.diagnosis.PricedFinding(f, emptyList(), null)
+    private fun finding(id: String, title: String = "Técnico $id", sev: Severity = Severity.WATCH, kind: FindingKind = FindingKind.RULE, dtc: String? = null) =
+        Finding(id, title, VehicleSystem.ENGINE, sev, 0.8, listOf("x"), emptyList(), "Revisar ECU y MAF", dtc = dtc, kind = kind)
+
+    @Test fun cadaHallazgoConocidoTieneSuFraseSimple() {
+        for (id in allIds) {
+            val item = cl.faro.diagnosis.PlainLanguage.translate(pf(finding(id)))
+            assertFalse("$id no tiene frase propia", item.title.startsWith("Técnico"))
+            assertTrue(item.why.isNotBlank())
+        }
+    }
+
+    @Test fun codigosYAutodiagnosticosSinJerga() {
+        val code = cl.faro.diagnosis.PlainLanguage.translate(pf(finding("dtc_P0101", "P0101 · Sensor MAF: rango / rendimiento", kind = FindingKind.CODE, dtc = "P0101")))
+        assertTrue(code.title.startsWith("El computador del auto guardó un aviso"))
+        assertFalse(code.title.contains("MAF"))
+        val st = cl.faro.diagnosis.PlainLanguage.translate(pf(finding("selftest_fail_21", "Prueba interna reprobada: Catalizador banco 1", Severity.WARNING, FindingKind.SELF_TEST)))
+        assertTrue(st.title.contains("filtro del escape", ignoreCase = true))
+        assertEquals(cl.faro.diagnosis.PlainLanguage.Urgency.SOON, st.urgency)
+        val other = cl.faro.diagnosis.PlainLanguage.translate(pf(finding("nuevo", "Sonda O2 lenta", Severity.CRITICAL)))
+        assertEquals("Sensor de gases del escape lenta", other.title)
+        assertEquals("Revisar computador del auto y sensor de aire", other.why)
+        assertEquals(cl.faro.diagnosis.PlainLanguage.Urgency.STOP, other.urgency)
+    }
+
+    @Test fun resumenSimpleDeUnaSesionReal() {
+        val g = Sessions.gasoline
+        val sano = cl.faro.diagnosis.PlainLanguage.report(Sessions.analyze(g, Sessions.gas()))
+        assertTrue(sano.headline.startsWith("Tu auto está en muy buen estado"))
+        assertTrue(sano.items.isEmpty())
+        val frio = Sessions.gas(g) { _, ph, m -> if (ph != Sessions.Phase.OFF) { m[Sensor.COOLANT_TEMP] = minOf(m[Sensor.COOLANT_TEMP]!!, 62.0); m[Sensor.O2_B1S1] = 0.78 } }
+        val r = Sessions.analyze(g, frio)
+        val plain = cl.faro.diagnosis.PlainLanguage.report(r)
+        assertEquals("El motor no llega a su temperatura y por eso gasta combustible de más", plain.items.first().title)
+        assertEquals(cl.faro.diagnosis.PlainLanguage.Urgency.SOON, plain.items.first().urgency)
+        val share = cl.faro.diagnosis.ShareReport.build("Auto", null, r, emptyList(), emptyList())
+        assertTrue(share.contains("En palabras simples:") && share.contains("Detalle técnico para el taller:"))
+    }
+}

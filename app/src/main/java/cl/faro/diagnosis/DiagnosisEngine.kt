@@ -244,6 +244,10 @@ object ShareReport {
             return@buildString
         }
         appendLine("Fecha: ${df.format(Date(result.timestamp))}")
+        appendLine()
+        append(PlainLanguage.text(result))
+        appendLine()
+        appendLine("Detalle técnico para el taller:")
         appendLine("Salud del vehículo: ${result.health.score}/100 (${result.health.label}) · confianza ${result.health.confidence.label.lowercase()}")
         if (stored.isNotEmpty()) appendLine("Códigos almacenados: ${stored.joinToString()}")
         if (pending.isNotEmpty()) appendLine("Códigos pendientes: ${pending.joinToString()}")

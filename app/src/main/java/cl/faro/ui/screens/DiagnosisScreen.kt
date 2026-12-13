@@ -91,6 +91,7 @@ fun DiagnosisScreen(state: UiState) {
                 )
             }
         }
+        if (a != null) item { PlainCard(a, maxItems = 10) }
         if (state.monitor != null || state.storedDtcs.isNotEmpty() || state.pendingDtcs.isNotEmpty()) {
             item { CodesCard(state) }
         }
@@ -157,6 +158,8 @@ private fun FindingCard(pf: PricedFinding) {
         }
         Spacer(Modifier.height(8.dp))
         Text(f.title, style = MaterialTheme.typography.titleMedium)
+        val plain = cl.faro.diagnosis.PlainLanguage.translate(pf)
+        if (plain.title != f.title) Text("En simple: ${plain.title}.", style = MaterialTheme.typography.bodyMedium)
         Text(
             if (f.kind == cl.faro.diagnosis.FindingKind.RULE) f.system.label else "${f.system.label} · ${f.kind.label}",
             style = MaterialTheme.typography.bodySmall, color = TextMuted,

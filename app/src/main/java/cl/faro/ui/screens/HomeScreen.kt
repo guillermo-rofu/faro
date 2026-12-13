@@ -70,6 +70,7 @@ fun HomeScreen(state: UiState, onConnect: () -> Unit, onStop: () -> Unit, onOpen
             )
         }
         item { GaugeCard(state) }
+        if (a != null) item { PlainCard(a) }
         item { NextRepairCard(a) }
         if (a != null) {
             item { SystemsCard(a) }
