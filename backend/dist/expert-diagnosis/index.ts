@@ -509,7 +509,10 @@ export const REPAIR_KEYS = [
   "voltage_regulator", "vvt_solenoid", "water_pump", "wiring_repair",
 ];
 const GUIDED = ["battery", "cranking", "charging", "pedal", "o2", "vacuum", "rail"];
-const SYSTEMS = ["ENGINE", "FUEL_AIR", "COOLING", "ELECTRICAL", "EMISSIONS", "TRANSMISSION", "OTHER"];
+const SYSTEMS = ["ENGINE", "COOLING", "ELECTRICAL", "EMISSIONS", "DIESEL_TURBO", "TRANSMISSION", "OTHER"];
+/** Nombres de versiones anteriores de la app que se traducen a los sistemas actuales. */
+const LEGACY_SYSTEMS: Record<string, string> = { FUEL_AIR: "ENGINE" };
+const VERDICTS = ["confirma", "descarta", "duda"] as const;
 const SEVERITIES = ["INFO", "WATCH", "WARNING", "CRITICAL"];
 const URGENCY = ["ahora", "pronto", "programar", "monitorear"];
 
@@ -521,7 +524,9 @@ export interface ExpertOpinion {
   summary: string; overall: "bueno" | "regular" | "malo"; confidence: "alta" | "media" | "baja";
   hypotheses: Hypothesis[]; normalForModel: string[]; checks: string[]; suggestedTests: string[]; dataGaps: string[];
   model: string;
+  patternReview: PatternReview[];
 }
+export interface PatternReview { id: string; verdict: (typeof VERDICTS)[number]; reason: string }
 
 type Obj = Record<string, unknown>;
 const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
@@ -556,9 +561,17 @@ export function buildPrompt(v: Vehicle, km: number | null, s: Obj): string {
     const o = (g ?? {}) as Obj;
     return `  ${str(o.test, 30)}: ${str(o.level, 15)} — ${str(o.headline, 100)}. ${strs(o.details, 3, 200).join(" ")}`;
   });
-  const local = arr(s.localFindings).slice(0, 12).map((f) => {
+  const local = arr(s.localFindings).slice(0, 14).map((f) => {
     const o = (f ?? {}) as Obj;
-    return `  [${str(o.severity, 10)}] ${str(o.title, 100)}: ${strs(o.evidence, 3, 200).join(" ")}`;
+    const id = str(o.id, 40);
+    const kind = str(o.kind, 12);
+    return `  ${id ? `(${id}) ` : ""}[${str(o.severity, 10)}${kind && kind !== "RULE" ? ` · ${kind}` : ""}] ${str(o.title, 100)}: ${strs(o.evidence, 4, 200).join(" ")}`;
+  });
+  const health = (s.health ?? null) as Obj | null;
+  const systems = arr(health?.systems).slice(0, 6).map((x) => {
+    const o = (x ?? {}) as Obj;
+    const score = num(o.score);
+    return `  ${str(o.label, 30) || str(o.system, 20)}: ${score === null ? "sin datos suficientes" : `${Math.round(score)}/100`} — ${str(o.reason, 140)}`;
   });
   return `Eres un maestro mecánico con 30 años de experiencia en todas las marcas (europeas, japonesas, coreanas, americanas, chinas), motores bencineros, diésel common rail, turbo e híbridos. Lees datos en vivo de un scanner OBD2 como lo hace un especialista en diagnóstico: cruzas sensores entre sí y con la condición de manejo, y detectas fallas ANTES de que el auto encienda el check engine.
 
@@ -572,7 +585,8 @@ CÓDIGOS: guardados ${strs(dtc.stored, 20, 8).join(", ") || "ninguno"} · pendie
 Check engine: ${mon.milOn === true ? "ENCENDIDO" : "apagado"} · autodiagnósticos incompletos: ${fmt(mon.incomplete)} de ${fmt(mon.available)}
 ${tests.length ? `AUTODIAGNÓSTICO DE LA ECU (modo 06):\n${tests.join("\n")}` : "AUTODIAGNÓSTICO DE LA ECU: no disponible"}
 ${guided.length ? `PRUEBAS GUIADAS HECHAS:\n${guided.join("\n")}` : "PRUEBAS GUIADAS: ninguna"}
-${local.length ? `LO QUE YA DETECTÓ EL MOTOR DE REGLAS DEL TELÉFONO:\n${local.join("\n")}` : "MOTOR DE REGLAS: sin hallazgos"}
+${local.length ? `LO QUE YA DETECTÓ EL TELÉFONO (reglas, PATTERN = patrón cruzado, TREND = tendencia entre sesiones, SELF_TEST = modo 06, CODE = código):\n${local.join("\n")}` : "MOTOR DE REGLAS Y PATRONES: sin hallazgos"}
+${health ? `PUNTAJE INTEGRAL DEL TELÉFONO: ${Math.round(num(health.score) ?? 0)}/100 — ${str(health.explanation, 200)}${str(health.coverage, 80) ? ` (cobertura: ${str(health.coverage, 80)})` : ""}\n${systems.join("\n")}` : ""}
 
 CÓMO RAZONAR:
 - Cruza datos: correcciones de mezcla en ralentí vs crucero, MAF vs cilindrada y rpm, MAP/vacío, sondas O2 antes y después del catalizador, temperatura de refrigerante vs tiempo de marcha, voltaje con y sin carga, presión de riel y turbo comandada vs real, EGR, avance de encendido, etc.
@@ -583,12 +597,14 @@ CÓMO RAZONAR:
 - "confirm": pruebas concretas que haría un mecánico (con valores esperados) para confirmar o descartar.
 - "repair_keys": SOLO de esta lista: ${REPAIR_KEYS.join(", ")}.
 - "suggested_tests": SOLO de esta lista (pruebas guiadas de la app): ${GUIDED.join(", ")}.
+- Revisa cada hallazgo marcado PATTERN, TREND o SELF_TEST (los que tienen id entre paréntesis): en "pattern_review" di si lo "confirma", lo "descarta" (falsa alarma, explica por qué con los datos) o tienes "duda". La nota la calcula el teléfono; tú no la cambias, la comentas.
 - Español de Chile, claro, sin jerga innecesaria; frases cortas.
 
 Responde SOLO con JSON con esta forma exacta (máximo 5 hipótesis, ordenadas de más a menos probable):
 {"summary":"<2-3 frases>","overall":"bueno|regular|malo","confidence":"alta|media|baja",
 "hypotheses":[{"title":"<falla probable>","system":"<${SYSTEMS.join("|")}>","probability":0.0,"severity":"<${SEVERITIES.join("|")}>","urgency":"<${URGENCY.join("|")}>","evidence":["<dato que la apoya, con números>"],"against":["<dato que la contradice>"],"confirm":["<prueba concreta>"],"repair_keys":["<clave>"]}],
-"normal_for_model":["<...>"],"checks":["<revisión física recomendada>"],"suggested_tests":["<id>"],"data_gaps":["<...>"]}`;
+"normal_for_model":["<...>"],"checks":["<revisión física recomendada>"],"suggested_tests":["<id>"],"data_gaps":["<...>"],
+"pattern_review":[{"id":"<id del hallazgo>","verdict":"confirma|descarta|duda","reason":"<1 frase con datos>"}]}`;
 }
 
 const pick = <T extends string>(v: unknown, allowed: readonly T[], fallback: T): T => {
@@ -601,7 +617,7 @@ export function parseOpinion(o: Obj, model: string): ExpertOpinion {
     const x = (h ?? {}) as Obj;
     return {
       title: str(x.title, 120),
-      system: pick(x.system, SYSTEMS, "OTHER"),
+      system: pick(LEGACY_SYSTEMS[str(x.system, 30)] ?? x.system, SYSTEMS, "OTHER"),
       probability: Math.round(Math.min(1, Math.max(0, num(x.probability) ?? 0)) * 100) / 100,
       severity: pick(x.severity, SEVERITIES, "WATCH"),
       urgency: pick(x.urgency, URGENCY, "monitorear"),
@@ -621,6 +637,10 @@ export function parseOpinion(o: Obj, model: string): ExpertOpinion {
     suggestedTests: strs(o.suggested_tests, 4, 20).filter((t) => GUIDED.includes(t)),
     dataGaps: strs(o.data_gaps, 4),
     model,
+    patternReview: arr(o.pattern_review).slice(0, 10).map((r) => {
+      const x = (r ?? {}) as Obj;
+      return { id: str(x.id, 40), verdict: pick(x.verdict, VERDICTS, "duda"), reason: str(x.reason, 200) };
+    }).filter((r) => /^[a-z0-9_]+$/.test(r.id)),
   };
 }
 

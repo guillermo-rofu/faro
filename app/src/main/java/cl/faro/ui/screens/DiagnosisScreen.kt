@@ -157,7 +157,10 @@ private fun FindingCard(pf: PricedFinding) {
         }
         Spacer(Modifier.height(8.dp))
         Text(f.title, style = MaterialTheme.typography.titleMedium)
-        Text(f.system.label, style = MaterialTheme.typography.bodySmall, color = TextMuted)
+        Text(
+            if (f.kind == cl.faro.diagnosis.FindingKind.RULE) f.system.label else "${f.system.label} · ${f.kind.label}",
+            style = MaterialTheme.typography.bodySmall, color = TextMuted,
+        )
         pf.cost?.let {
             Spacer(Modifier.height(8.dp))
             Text("Costo estimado: ${CostEstimator.formatRange(it)}", color = severityColor(f.severity), fontWeight = FontWeight.SemiBold)

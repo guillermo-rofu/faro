@@ -127,7 +127,7 @@ object RuleEngine {
             }
             val conf = min(0.9, 0.5 + (if (idle != null && cruise != null) 0.15 else 0.0) + (if (worstLean > crit) 0.15 else 0.0))
             return Finding(
-                id = "lean", title = "Mezcla pobre (falta combustible o sobra aire)", system = VehicleSystem.FUEL_AIR,
+                id = "lean", title = "Mezcla pobre (falta combustible o sobra aire)", system = VehicleSystem.ENGINE,
                 severity = if (worstLean > crit) Severity.WARNING else Severity.WATCH, confidence = conf,
                 evidence = evidence, causes = causes,
                 recommendation = "Pide una prueba de humo para descartar tomas de aire antes de cambiar piezas caras.",
@@ -141,7 +141,7 @@ object RuleEngine {
             else
                 listOf(Cause("injector_replace", 0.3), Cause("fuel_pressure_regulator", 0.25), Cause("o2_upstream", 0.2), Cause("maf_replace", 0.15), Cause("evap_purge_valve", 0.1))
             return Finding(
-                id = "rich", title = "Mezcla rica (exceso de combustible)", system = VehicleSystem.FUEL_AIR,
+                id = "rich", title = "Mezcla rica (exceso de combustible)", system = VehicleSystem.ENGINE,
                 severity = if (worstRich < -crit) Severity.WARNING else Severity.WATCH,
                 confidence = if (worstRich < -crit) 0.75 else 0.55,
                 evidence = evidence + "Un motor rico consume más y daña el catalizador con el tiempo.",
@@ -160,7 +160,7 @@ object RuleEngine {
         if (abs(diff) <= 10) return null
         val bank = if (diff > 0) 1 else 2
         return Finding(
-            id = "bank_imbalance", title = "Diferencia de mezcla entre bancos del motor", system = VehicleSystem.FUEL_AIR,
+            id = "bank_imbalance", title = "Diferencia de mezcla entre bancos del motor", system = VehicleSystem.ENGINE,
             severity = Severity.WATCH, confidence = 0.6,
             evidence = listOf("Banco 1: ${pct(b1.mean)} · Banco 2: ${pct(b2.mean)}.", "El problema está en un solo lado del motor (banco $bank más pobre)."),
             causes = listOf(Cause("intake_gasket", 0.35), Cause("vacuum_leak", 0.25), Cause("injector_replace", 0.25), Cause("o2_upstream", 0.15)),
@@ -191,7 +191,7 @@ object RuleEngine {
         val lo = v.r.idleRpm.start
         if (rpm.mean > hi + 50) {
             out += Finding(
-                id = "high_idle", title = "Ralentí más alto de lo normal", system = VehicleSystem.FUEL_AIR,
+                id = "high_idle", title = "Ralentí más alto de lo normal", system = VehicleSystem.ENGINE,
                 severity = if (rpm.mean > hi + 300) Severity.WARNING else Severity.WATCH, confidence = 0.6,
                 evidence = listOf("Ralentí en caliente: ${rpm.mean.toInt()} rpm (esperado ${lo.toInt()}–${hi.toInt()} rpm para este motor)."),
                 causes = listOf(Cause("vacuum_leak", 0.45), Cause("throttle_body_clean", 0.35), Cause("iac_valve", 0.2)),
@@ -200,7 +200,7 @@ object RuleEngine {
             )
         } else if (rpm.mean < lo - 50) {
             out += Finding(
-                id = "low_idle", title = "Ralentí más bajo de lo normal", system = VehicleSystem.FUEL_AIR,
+                id = "low_idle", title = "Ralentí más bajo de lo normal", system = VehicleSystem.ENGINE,
                 severity = Severity.WATCH, confidence = 0.55,
                 evidence = listOf("Ralentí en caliente: ${rpm.mean.toInt()} rpm (esperado ${lo.toInt()}–${hi.toInt()} rpm)."),
                 causes = listOf(Cause("throttle_body_clean", 0.6), Cause("iac_valve", 0.4)),
@@ -216,7 +216,7 @@ object RuleEngine {
         val range = v.r.mafIdle
         if (maf.mean < range.start) {
             return Finding(
-                id = "maf_low", title = "Sensor de flujo de aire (MAF) lee bajo", system = VehicleSystem.FUEL_AIR,
+                id = "maf_low", title = "Sensor de flujo de aire (MAF) lee bajo", system = VehicleSystem.ENGINE,
                 severity = Severity.WATCH, confidence = 0.55,
                 evidence = listOf("MAF en ralentí: ${"%.2f".format(Locale.US, maf.mean)} g/s; esperado ${"%.1f".format(Locale.US, range.start)}–${"%.1f".format(Locale.US, range.endInclusive)} g/s para ${input(v)}."),
                 causes = listOf(Cause("maf_clean", 0.55), Cause("vacuum_leak", 0.25), Cause("maf_replace", 0.2)),
@@ -226,7 +226,7 @@ object RuleEngine {
         }
         if (maf.mean > range.endInclusive) {
             return Finding(
-                id = "maf_high", title = "Flujo de aire alto en ralentí", system = VehicleSystem.FUEL_AIR,
+                id = "maf_high", title = "Flujo de aire alto en ralentí", system = VehicleSystem.ENGINE,
                 severity = Severity.WATCH, confidence = 0.35,
                 evidence = listOf("MAF en ralentí: ${"%.2f".format(Locale.US, maf.mean)} g/s (esperado hasta ${"%.1f".format(Locale.US, range.endInclusive)} g/s).", "Puede ser normal con aire acondicionado encendido."),
                 causes = listOf(Cause("maf_replace", 0.4), Cause("general_diag", 0.6)),
@@ -411,7 +411,7 @@ object RuleEngine {
         val boost = map.mean - baro
         if (boost >= 25) return null
         return Finding(
-            id = "underboost", title = "Presión de turbo baja a plena carga", system = VehicleSystem.FUEL_AIR,
+            id = "underboost", title = "Presión de turbo baja a plena carga", system = VehicleSystem.DIESEL_TURBO,
             severity = Severity.WARNING, confidence = 0.55,
             evidence = listOf("Sobrepresión promedio a alta carga: ${boost.toInt()} kPa (se espera más de 25 kPa)."),
             causes = listOf(Cause("boost_leak", 0.45), Cause("turbo_actuator", 0.3), Cause("turbo_replace", 0.15), Cause("map_sensor", 0.1)),
@@ -470,7 +470,7 @@ object RuleEngine {
         val gap = pairs.map { it.first - it.second }.average()
         return when {
             gap > 20 -> Finding(
-                id = "boost_under", title = "El turbo no alcanza la presión que pide el motor", system = VehicleSystem.FUEL_AIR,
+                id = "boost_under", title = "El turbo no alcanza la presión que pide el motor", system = VehicleSystem.DIESEL_TURBO,
                 severity = Severity.WARNING, confidence = 0.65,
                 evidence = listOf("Con el turbo exigido, la presión real queda en promedio ${gap.toInt()} kPa bajo la comandada (${pairs.size} lecturas)."),
                 causes = listOf(Cause("boost_leak", 0.45), Cause("turbo_actuator", 0.35), Cause("turbo_replace", 0.2)),
@@ -478,7 +478,7 @@ object RuleEngine {
                 relatedDtcs = setOf("P0299", "P2263"),
             )
             gap < -25 -> Finding(
-                id = "boost_over", title = "El turbo entrega más presión de la pedida", system = VehicleSystem.FUEL_AIR,
+                id = "boost_over", title = "El turbo entrega más presión de la pedida", system = VehicleSystem.DIESEL_TURBO,
                 severity = Severity.WARNING, confidence = 0.6,
                 evidence = listOf("La presión real supera a la comandada en ${(-gap).toInt()} kPa en promedio."),
                 causes = listOf(Cause("turbo_actuator", 0.65), Cause("map_sensor", 0.2), Cause("turbo_replace", 0.15)),
@@ -495,7 +495,7 @@ object RuleEngine {
         val rail = v.statsOf(v.warmIdle, 10) { it[Sensor.FUEL_RAIL] ?: it[Sensor.FUEL_RAIL_ABS] } ?: return null
         if (rail.mean >= 18) return null
         return Finding(
-            id = "rail_low", title = "Presión del riel de combustible baja en ralentí", system = VehicleSystem.FUEL_AIR,
+            id = "rail_low", title = "Presión del riel de combustible baja en ralentí", system = VehicleSystem.DIESEL_TURBO,
             severity = Severity.WARNING, confidence = 0.55,
             evidence = listOf("Promedio en ralentí: ${"%.0f".format(Locale.US, rail.mean)} MPa (en riel común suele estar sobre 20 MPa)."),
             causes = listOf(Cause("fuel_filter", 0.35), Cause("injector_replace", 0.35), Cause("fuel_pressure_regulator", 0.3)),

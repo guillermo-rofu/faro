@@ -17,7 +17,8 @@ object DtcLibrary {
     private data class Entry(val desc: String, val system: VehicleSystem, val sev: Severity, val causes: List<Cause>)
 
     private val E = VehicleSystem.ENGINE
-    private val F = VehicleSystem.FUEL_AIR
+    private val F = VehicleSystem.ENGINE
+    private val T = VehicleSystem.DIESEL_TURBO
     private val C = VehicleSystem.COOLING
     private val L = VehicleSystem.ELECTRICAL
     private val M = VehicleSystem.EMISSIONS
@@ -32,8 +33,8 @@ object DtcLibrary {
         "P0012" to Entry("Distribución variable retrasada banco 1", E, Severity.WARNING, c("oil_change" to 0.35, "vvt_solenoid" to 0.4, "timing_chain" to 0.25)),
         "P0014" to Entry("Distribución variable de escape adelantada banco 1", E, Severity.WARNING, c("oil_change" to 0.35, "vvt_solenoid" to 0.45, "timing_chain" to 0.2)),
         "P0016" to Entry("Correlación cigüeñal / árbol de levas banco 1", E, Severity.CRITICAL, c("timing_chain" to 0.5, "cam_sensor" to 0.2, "crank_sensor" to 0.15, "vvt_solenoid" to 0.15)),
-        "P0087" to Entry("Presión del riel de combustible demasiado baja", F, Severity.WARNING, c("fuel_filter" to 0.4, "fuel_pump" to 0.4, "fuel_pressure_regulator" to 0.2)),
-        "P0088" to Entry("Presión del riel de combustible demasiado alta", F, Severity.WARNING, c("fuel_pressure_regulator" to 0.7, "wiring_repair" to 0.3)),
+        "P0087" to Entry("Presión del riel de combustible demasiado baja", T, Severity.WARNING, c("fuel_filter" to 0.4, "fuel_pump" to 0.4, "fuel_pressure_regulator" to 0.2)),
+        "P0088" to Entry("Presión del riel de combustible demasiado alta", T, Severity.WARNING, c("fuel_pressure_regulator" to 0.7, "wiring_repair" to 0.3)),
         "P0101" to Entry("Sensor MAF: rango / rendimiento", F, Severity.WARNING, c("maf_clean" to 0.45, "vacuum_leak" to 0.3, "maf_replace" to 0.25)),
         "P0102" to Entry("Sensor MAF: señal baja", F, Severity.WARNING, c("maf_replace" to 0.5, "wiring_repair" to 0.5)),
         "P0103" to Entry("Sensor MAF: señal alta", F, Severity.WARNING, c("maf_replace" to 0.5, "wiring_repair" to 0.5)),
@@ -66,8 +67,8 @@ object DtcLibrary {
         "P0175" to Entry("Mezcla demasiado rica banco 2", F, Severity.WARNING, rich),
         "P0217" to Entry("Sobrecalentamiento del motor", C, Severity.CRITICAL, c("coolant_leak" to 0.3, "thermostat" to 0.25, "radiator_fan" to 0.2, "water_pump" to 0.15, "head_gasket" to 0.1)),
         "P0230" to Entry("Circuito de bomba de combustible", F, Severity.WARNING, c("fuel_pump" to 0.5, "wiring_repair" to 0.5)),
-        "P0234" to Entry("Sobrepresión del turbo", F, Severity.WARNING, c("turbo_actuator" to 0.7, "map_sensor" to 0.3)),
-        "P0299" to Entry("Baja presión del turbo", F, Severity.WARNING, c("boost_leak" to 0.45, "turbo_actuator" to 0.3, "turbo_replace" to 0.15, "map_sensor" to 0.1)),
+        "P0234" to Entry("Sobrepresión del turbo", T, Severity.WARNING, c("turbo_actuator" to 0.7, "map_sensor" to 0.3)),
+        "P0299" to Entry("Baja presión del turbo", T, Severity.WARNING, c("boost_leak" to 0.45, "turbo_actuator" to 0.3, "turbo_replace" to 0.15, "map_sensor" to 0.1)),
         "P0300" to Entry("Fallas de encendido aleatorias / múltiples cilindros", E, Severity.WARNING, c("spark_plugs" to 0.35, "ignition_coil" to 0.25, "vacuum_leak" to 0.15, "injector_cleaning" to 0.15, "low_compression" to 0.1)),
         "P0325" to Entry("Circuito del sensor de detonación", E, Severity.WATCH, c("knock_sensor" to 0.6, "wiring_repair" to 0.4)),
         "P0335" to Entry("Circuito del sensor de cigüeñal", E, Severity.CRITICAL, c("crank_sensor" to 0.7, "wiring_repair" to 0.3)),
