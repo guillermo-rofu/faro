@@ -25,6 +25,9 @@ data class ExpertHypothesis(
     val repairKeys: List<String>,
 )
 
+/** Lo que opina la IA de un patrón cruzado que encontró el teléfono: lo confirma, lo descarta o tiene dudas. */
+data class PatternReview(val id: String, val verdict: String, val reason: String)
+
 data class ExpertOpinion(
     val summary: String,
     val overall: String,          // bueno | regular | malo
@@ -36,6 +39,7 @@ data class ExpertOpinion(
     val dataGaps: List<String>,
     val model: String,
     val createdAt: Long,
+    val patternReview: List<PatternReview> = emptyList(),
 )
 
 /**
@@ -134,10 +138,27 @@ object ExpertSummary {
             }
         }
         putJsonArray("localFindings") {
-            result?.findings.orEmpty().take(12).forEach { pf ->
+            result?.findings.orEmpty().take(14).forEach { pf ->
                 addJsonObject {
+                    put("id", pf.finding.id); put("kind", pf.finding.kind.name); put("system", pf.finding.system.name)
                     put("severity", pf.finding.severity.name); put("title", pf.finding.title)
-                    putJsonArray("evidence") { pf.finding.evidence.take(3).forEach { add(kotlinx.serialization.json.JsonPrimitive(it)) } }
+                    putJsonArray("evidence") { pf.finding.evidence.take(4).forEach { add(kotlinx.serialization.json.JsonPrimitive(it)) } }
+                }
+            }
+        }
+        // Puntaje integral: nota final, nota por sistema y cobertura (la IA lo comenta, no lo cambia)
+        result?.health?.let { h ->
+            putJsonObject("health") {
+                put("score", h.score); put("explanation", h.explanation)
+                h.coverage?.let { put("coverage", it.text()) }
+                putJsonArray("systems") {
+                    h.systems.forEach { sh ->
+                        addJsonObject {
+                            put("system", sh.system.name); put("label", sh.system.label)
+                            sh.score?.let { put("score", it) }
+                            put("coverage", r(sh.coverage)); put("reason", sh.reason)
+                        }
+                    }
                 }
             }
         }

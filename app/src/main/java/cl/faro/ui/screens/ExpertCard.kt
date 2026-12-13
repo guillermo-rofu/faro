@@ -85,6 +85,16 @@ fun ExpertCard(state: UiState) {
         }
         o.hypotheses.forEach { h -> HypothesisBlock(h, state, year) }
 
+        if (o.patternReview.isNotEmpty()) {
+            val titles = state.analysis?.findings.orEmpty().associate { it.finding.id to it.finding.title }
+            Section(
+                "Qué opina de los patrones que encontró el teléfono",
+                o.patternReview.map { r ->
+                    val verdict = when (r.verdict) { "confirma" -> "Lo confirma"; "descarta" -> "Lo descarta"; else -> "Tiene dudas" }
+                    "${titles[r.id] ?: r.id}: $verdict. ${r.reason}".trim()
+                },
+            )
+        }
         Section("Normal para este modelo", o.normalForModel)
         Section("Revisiones recomendadas", o.checks)
         if (o.suggestedTests.isNotEmpty()) {

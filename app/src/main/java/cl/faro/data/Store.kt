@@ -17,6 +17,12 @@ data class HealthRecord(
     val costMin: Long? = null,
     val costMax: Long? = null,
     val dtcs: List<String> = emptyList(),
+    /** Códigos pendientes de esa sesión (para detectar los que se repiten). */
+    val pending: List<String> = emptyList(),
+    /** Números clave de la sesión (voltaje en reposo, corrección de mezcla…) para las tendencias. */
+    val metrics: Map<String, Double> = emptyMap(),
+    /** Nota de cada sistema (nombre del sistema → 0..100). */
+    val systems: Map<String, Int> = emptyMap(),
 )
 
 /** Preferencias del usuario. [shareData] es opt-in: nada se sube sin consentimiento explícito. */
