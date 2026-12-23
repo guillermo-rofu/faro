@@ -2,6 +2,7 @@ package cl.faro.diagnosis
 
 import cl.faro.obd.MonitorStatus
 import cl.faro.obd.Sensor
+import cl.faro.obd.TestResult
 import cl.faro.vehicle.RangeProfile
 import cl.faro.vehicle.VehicleProfile
 
@@ -12,12 +13,28 @@ enum class Severity(val label: String, val penalty: Double) {
     CRITICAL("Crítico", 38.0),
 }
 
-enum class VehicleSystem(val label: String, val weight: Double) {
-    ENGINE("Motor", 0.25),
-    FUEL_AIR("Aire y combustible", 0.20),
-    COOLING("Refrigeración", 0.20),
-    ELECTRICAL("Sistema eléctrico", 0.15),
-    EMISSIONS("Emisiones", 0.20),
+/**
+ * Los cinco sistemas del puntaje integral. Cada uno tiene su nota de 0 a 100 y un peso en la nota final.
+ * [dieselOrTurboWeight] aplica a motores diésel o turbo; [naturalWeight] a bencineros sin turbo,
+ * donde "Diésel y turbo" no existe y su peso se reparte en los demás.
+ */
+enum class VehicleSystem(val label: String, val dieselOrTurboWeight: Double, val naturalWeight: Double) {
+    ENGINE("Combustión y mezcla", 0.25, 0.30),
+    COOLING("Enfriamiento", 0.20, 0.25),
+    ELECTRICAL("Eléctrico", 0.15, 0.20),
+    EMISSIONS("Emisiones", 0.15, 0.25),
+    DIESEL_TURBO("Diésel y turbo", 0.25, 0.0);
+
+    fun weight(dieselOrTurbo: Boolean) = if (dieselOrTurbo) dieselOrTurboWeight else naturalWeight
+}
+
+/** De dónde sale un hallazgo. Los patrones cruzados combinan dos o más fuentes de datos. */
+enum class FindingKind(val label: String) {
+    RULE("Regla de sensores"),
+    PATTERN("Patrón cruzado"),
+    TREND("Tendencia"),
+    SELF_TEST("Autodiagnóstico de la ECU"),
+    CODE("Código de falla"),
 }
 
 /** Causa probable con su probabilidad (0..1) y la clave de reparación en [RepairCatalog]. */
@@ -35,6 +52,7 @@ data class Finding(
     val dtc: String? = null,
     /** Códigos que confirman este hallazgo; si aparecen, se fusionan en vez de duplicarse. */
     val relatedDtcs: Set<String> = emptySet(),
+    val kind: FindingKind = FindingKind.RULE,
 )
 
 /** Una lectura completa (últimos valores conocidos de cada sensor) en un instante. */
@@ -51,7 +69,17 @@ data class AnalysisInput(
     val ranges: RangeProfile,
     /** Modo 0A: códigos que el auto mantiene hasta comprobar que la falla se reparó (no se pueden borrar con un scanner). */
     val permanentDtcs: List<String> = emptyList(),
+    /** Modo 06: pruebas que la ECU se hizo a sí misma (catalizador, sondas, fallas por cilindro…). */
+    val selfTests: List<TestResult> = emptyList(),
+    /** Resúmenes de sesiones anteriores del mismo auto, para detectar tendencias. */
+    val history: List<TrendPoint> = emptyList(),
 )
+
+/**
+ * Resumen numérico de una sesión pasada (se guarda en el teléfono junto al historial de salud).
+ * [metrics] usa las claves de [SessionMetrics]; [pending] son los códigos pendientes de esa sesión.
+ */
+data class TrendPoint(val timestamp: Long, val metrics: Map<String, Double>, val pending: List<String> = emptyList())
 
 data class CostRange(val min: Long, val max: Long, val expected: Long)
 
@@ -102,11 +130,35 @@ enum class DataConfidence(val label: String, val hint: String) {
     HIGH("Alta", "Hay suficientes datos en ralentí y en marcha."),
 }
 
+/** Nota de un sistema. [score] = null cuando no hubo datos suficientes para calificarlo. */
+data class SystemHealth(
+    val system: VehicleSystem,
+    val score: Int?,
+    /** Fracción (0..1) de los datos clave de este sistema que el auto entregó. */
+    val coverage: Double,
+    /** Una línea en palabras simples: qué baja la nota, o que está todo bien. */
+    val reason: String,
+)
+
+/** Cuánto se pudo revisar: sensores del modo 01 y pruebas internas del modo 06. */
+data class CoverageSummary(val sensorsRead: Int, val sensorsTotal: Int, val testsRun: Int, val testsTotal: Int) {
+    fun text(): String = buildString {
+        append("$sensorsRead de $sensorsTotal sensores")
+        if (testsTotal > 0) append(" y $testsRun de $testsTotal pruebas internas")
+    }
+}
+
 data class HealthReport(
     val score: Int,
     val label: String,
     val bySystem: Map<VehicleSystem, Int>,
     val confidence: DataConfidence,
+    val systems: List<SystemHealth> = emptyList(),
+    /** Frase que explica la nota final. */
+    val explanation: String = "",
+    val coverage: CoverageSummary? = null,
+    /** Hay una falla crítica: no se recomienda manejar hasta revisar. */
+    val driveWarning: Boolean = false,
 )
 
 data class AnalysisResult(

@@ -605,3 +605,39 @@ test("solicitudes: comuna sin GPS, validaciones y límite por teléfono", async 
   const cancel = await (await sol.handler(post({ action: "cancel", id: r.id, token: "y".repeat(48) }))).json();
   assert.equal(cancel.ok, false);
 });
+
+test("mecánico experto: recibe patrones cruzados y puntaje integral, y devuelve su revisión de cada patrón", async () => {
+  geminiReply = JSON.stringify({
+    summary: "El patrón de riel que no sube se sostiene con los datos.", overall: "regular", confidence: "media",
+    hypotheses: [{ title: "Filtro de petróleo tapado", system: "FUEL_AIR", probability: 0.5, severity: "WARNING", urgency: "pronto", repair_keys: ["fuel_filter"] }],
+    pattern_review: [
+      { id: "rail_no_build", verdict: "confirma", reason: "14 MPa en ralentí y 19 MPa con carga." },
+      { id: "trend_battery", verdict: "quizás", reason: "Sin datos de reposo." },
+      { id: "<script>", verdict: "descarta", reason: "x" },
+    ],
+  });
+  const summary = {
+    ...sessionSummary,
+    localFindings: [
+      { id: "rail_no_build", kind: "PATTERN", system: "DIESEL_TURBO", severity: "WARNING", title: "La presión del riel no sube al acelerar", evidence: ["Riel en ralentí: 14 MPa · con carga: 19 MPa."] },
+      { id: "trend_battery", kind: "TREND", system: "ELECTRICAL", severity: "INFO", title: "Tu batería se está debilitando", evidence: ["Bajó de 12,6 a 12,3 V en 40 días."] },
+    ],
+    health: {
+      score: 71, explanation: "Diésel y turbo baja la nota: la presión del riel no sube al acelerar", coverage: "38 de 69 sensores y 9 de 12 pruebas internas",
+      systems: [
+        { system: "DIESEL_TURBO", label: "Diésel y turbo", score: 75, coverage: 1, reason: "La presión del riel no sube al acelerar" },
+        { system: "EMISSIONS", label: "Emisiones", coverage: 0.33, reason: "Sin datos suficientes" },
+      ],
+    },
+  };
+  const r = await (await expert.handler(post({ vehicle: montero2015, km: 182000, summary }))).json();
+  const prompt = seenBodies.filter((b) => b.includes("maestro mecánico")).at(-1) ?? "";
+  assert.ok(prompt.includes("(rail_no_build) [WARNING · PATTERN]"), "los patrones van con su id y tipo");
+  assert.ok(prompt.includes("PUNTAJE INTEGRAL DEL TELÉFONO: 71/100") && prompt.includes("Emisiones: sin datos suficientes"));
+  assert.ok(prompt.includes("pattern_review"));
+  assert.equal(r.hypotheses[0].system, "ENGINE", "el sistema antiguo FUEL_AIR se traduce a ENGINE");
+  assert.deepEqual(r.patternReview, [
+    { id: "rail_no_build", verdict: "confirma", reason: "14 MPa en ralentí y 19 MPa con carga." },
+    { id: "trend_battery", verdict: "duda", reason: "Sin datos de reposo." },
+  ]);
+});

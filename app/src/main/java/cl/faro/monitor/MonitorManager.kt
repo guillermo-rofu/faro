@@ -711,7 +711,12 @@ object MonitorManager {
                 // al terminar la demo vuelve el auto real
                 activeRecord()?.let { car -> _state.update { it.copy(history = car.history) }; setProfile(car.profile, persist = false) }
             } else {
-                _state.value.analysis?.let { saveHistory(it, force = true) }
+                _state.value.analysis?.let { result ->
+                    val st = _state.value
+                    val snapshot = synchronized(samples) { samples.toList() }
+                    val input = AnalysisInput(snapshot, st.storedDtcs, st.pendingDtcs, st.monitor, st.profile, st.ranges, st.permanentDtcs, st.selfTests.orEmpty())
+                    saveHistory(result, input, force = true)
+                }
                 uploadSession()
             }
         }
@@ -842,7 +847,7 @@ object MonitorManager {
             _state.update { it.copy(expertMessage = "Faltan datos: deja el auto conectado al menos un minuto, idealmente manejando.") }
             return
         }
-        val input = AnalysisInput(snapshot, st.storedDtcs, st.pendingDtcs, st.monitor, st.profile, st.ranges, st.permanentDtcs)
+        val input = AnalysisInput(snapshot, st.storedDtcs, st.pendingDtcs, st.monitor, st.profile, st.ranges, st.permanentDtcs, st.selfTests.orEmpty(), trendPoints(st.history))
         val summary = cl.faro.diagnosis.ExpertSummary.build(input, st.analysis, st.selfTests, st.guidedResults, st.protocol, st.modules)
         val km = st.mileage(currentYear()).bestKm
         _state.update { it.copy(expertLoading = true, expertMessage = "") }
@@ -946,10 +951,10 @@ object MonitorManager {
         val snapshot = synchronized(samples) { samples.toList() }
         if (snapshot.isEmpty()) return
         val st = _state.value
-        val input = AnalysisInput(snapshot, st.storedDtcs, st.pendingDtcs, st.monitor, st.profile, st.ranges, st.permanentDtcs)
+        val input = AnalysisInput(snapshot, st.storedDtcs, st.pendingDtcs, st.monitor, st.profile, st.ranges, st.permanentDtcs, st.selfTests.orEmpty(), trendPoints(st.history))
         val result = DiagnosisEngine.analyze(input, System.currentTimeMillis(), currentYear(), st.prices)
         _state.update { it.copy(analysis = result) }
-        saveHistory(result, force = false)
+        saveHistory(result, input, force = false)
         pricesForAnalysis(result)
     }
 
@@ -971,7 +976,12 @@ object MonitorManager {
         }
     }
 
-    private fun saveHistory(result: AnalysisResult, force: Boolean) {
+    /** Historial guardado → puntos para las tendencias del diagnóstico. */
+    private fun trendPoints(history: List<HealthRecord>) =
+        history.filter { it.metrics.isNotEmpty() || it.pending.isNotEmpty() }
+            .map { cl.faro.diagnosis.TrendPoint(it.timestamp, it.metrics, it.pending) }
+
+    private fun saveHistory(result: AnalysisResult, input: AnalysisInput?, force: Boolean) {
         val now = System.currentTimeMillis()
         if (!force && now - lastHistorySave < HISTORY_INTERVAL_MS) return
         if (result.sampleCount < 20) return
@@ -985,6 +995,9 @@ object MonitorManager {
             costMin = result.nextRepair?.cost?.min,
             costMax = result.nextRepair?.cost?.max,
             dtcs = st.storedDtcs + st.pendingDtcs,
+            pending = st.pendingDtcs,
+            metrics = input?.let { cl.faro.diagnosis.SessionMetrics.compute(it) }.orEmpty(),
+            systems = result.health.bySystem.mapKeys { it.key.name },
         )
         if (st.simulated) return   // la demo no ensucia el historial de tu auto
         val list = (st.history + rec).takeLast(Store.MAX_HISTORY)

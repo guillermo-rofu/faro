@@ -30,6 +30,9 @@ import androidx.compose.ui.unit.sp
 import cl.faro.diagnosis.AnalysisResult
 import cl.faro.diagnosis.CostEstimator
 import cl.faro.diagnosis.DataConfidence
+import cl.faro.diagnosis.FindingKind
+import cl.faro.diagnosis.PricedFinding
+import cl.faro.diagnosis.SystemHealth
 import cl.faro.diagnosis.Severity
 import cl.faro.monitor.Phase
 import cl.faro.monitor.UiState
@@ -67,9 +70,12 @@ fun HomeScreen(state: UiState, onConnect: () -> Unit, onStop: () -> Unit, onOpen
             )
         }
         item { GaugeCard(state) }
+        if (a != null) item { PlainCard(a) }
         item { NextRepairCard(a) }
         if (a != null) {
             item { SystemsCard(a) }
+            val future = a.findings.filter { it.finding.kind == FindingKind.TREND || it.finding.id.startsWith("selftest_near") }
+            if (future.isNotEmpty()) item { FutureCard(future) }
             val relevant = a.findings.filter { it.finding.severity >= Severity.WATCH }.take(3)
             if (relevant.isNotEmpty()) item {
                 SectionCard(title = "Hallazgos principales") {
@@ -149,6 +155,17 @@ private fun GaugeCard(state: UiState) {
             if (conf != DataConfidence.HIGH) {
                 Text(conf.hint, style = MaterialTheme.typography.bodySmall, color = TextMuted)
             }
+            if (a.health.explanation.isNotBlank()) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    a.health.explanation, style = MaterialTheme.typography.bodyMedium,
+                    color = if (a.health.driveWarning) Crit else MaterialTheme.colorScheme.onSurface,
+                    fontWeight = if (a.health.driveWarning) FontWeight.SemiBold else FontWeight.Normal,
+                )
+            }
+            a.health.coverage?.let {
+                Text("Se revisaron ${it.text()}.", style = MaterialTheme.typography.bodySmall, color = TextMuted)
+            }
         }
     }
 }
@@ -194,12 +211,39 @@ private fun NextRepairCard(a: AnalysisResult?) {
 @Composable
 private fun SystemsCard(a: AnalysisResult) {
     SectionCard(title = "Salud por sistema") {
-        a.health.bySystem.forEach { (sys, score) ->
-            Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(sys.label, Modifier.width(140.dp), style = MaterialTheme.typography.bodyMedium)
-                ProgressBar(score / 100f, scoreColor(score), Modifier.weight(1f))
-                Spacer(Modifier.width(10.dp))
-                Text("$score", style = MaterialTheme.typography.labelLarge, color = scoreColor(score))
+        val systems = a.health.systems.ifEmpty {
+            a.health.bySystem.map { (sys, score) -> SystemHealth(sys, score, 1.0, "") }
+        }
+        systems.forEach { sh ->
+            val score = sh.score
+            Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(sh.system.label, Modifier.width(150.dp), style = MaterialTheme.typography.bodyMedium)
+                    if (score != null) {
+                        ProgressBar(score / 100f, scoreColor(score), Modifier.weight(1f))
+                        Spacer(Modifier.width(10.dp))
+                        Text("$score", style = MaterialTheme.typography.labelLarge, color = scoreColor(score))
+                    } else {
+                        Text("Sin datos", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, color = TextMuted)
+                    }
+                }
+                if (sh.reason.isNotBlank()) {
+                    Text(sh.reason, style = MaterialTheme.typography.bodySmall, color = TextMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+    }
+}
+
+/** Tendencias entre sesiones y pruebas internas al límite: lo que conviene revisar antes de que falle. */
+@Composable
+private fun FutureCard(items: List<PricedFinding>) {
+    SectionCard(title = "Avisos a futuro") {
+        items.forEach { pf ->
+            Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                Text(pf.finding.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                pf.finding.evidence.take(2).forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = TextMuted) }
+                Text(pf.finding.recommendation, style = MaterialTheme.typography.bodySmall)
             }
         }
     }

@@ -1,29 +1,39 @@
-# Faro v0.10 · OBDLink MX+ — paso a paso
+# Faro v0.10 · OBDLink MX+ (≈15 min)
 
-## 1. Vincular el MX+ con el teléfono (una vez)
-1. Enchufa el MX+ al puerto OBD2 (bajo el volante) y pon el contacto en ON.
+Esta versión ya está subida a GitHub: junta el portal de talleres, el diagnóstico cruzado con las palabras simples, y lo nuevo para el MX+.
+
+---
+
+## A. Supabase (5 min)
+Hazlo en este orden. Todo se puede repetir sin riesgo.
+
+1. **Base de datos de talleres** (sáltalo si ya la creaste con el portal):
+   1. En GitHub, abre `backend/supabase/migrations/0006_talleres.sql` → botón **Copy raw file**.
+   2. En Supabase: **SQL Editor** → **New query** → pega el contenido → **Run**.
+2. **Mecánico experto:**
+   1. Copia `backend/dist/expert-diagnosis/index.ts` de la misma forma (**Copy raw file**).
+   2. En Supabase: **Edge Functions** → **expert-diagnosis** → **Code** → borra todo, pega → **Deploy**.
+3. **Solicitudes de cotización** (sáltalo si ya existe en tu lista de Edge Functions):
+   1. **Edge Functions** → **Deploy a new function** → **Via Editor**, con el nombre `solicitudes`.
+   2. Pega `backend/dist/solicitudes/index.ts` → **Deploy**.
+   3. En los ajustes de la función, apaga **Verify JWT**.
+
+## B. Instalar la app (5–8 min)
+1. GitHub → pestaña **Actions**: espera el ✅ verde del último "Build Faro".
+2. Entra al proceso y, abajo en **Artifacts**, descarga el APK.
+3. En el teléfono, descomprime y abre el `.apk`. Se instala encima de la versión anterior y mantiene tus autos.
+4. En **Ajustes** debe decir **0.10.0**.
+
+## C. Vincular el MX+ (una vez)
+1. Enchufa el MX+ al puerto OBD2 y pon el contacto en ON.
 2. Presiona el botón **Connect** del MX+.
-3. En el teléfono: **Ajustes → Bluetooth → Vincular nuevo dispositivo** → elige **OBDLink MX+**.
+3. En el teléfono: **Ajustes → Bluetooth → Vincular nuevo dispositivo** → **OBDLink MX+**.
 
-## 2. Actualizar Supabase (2 min)
-- **Si ya tienes la v0.9 instalada:** en Edge Functions, abre **expert-diagnosis** → **Code** → pega el nuevo `index.ts` → **Deploy**.
-  Desde ahora, el mecánico experto también considera los códigos de ABS, airbag y carrocería.
-- **Si aún no instalas la v0.9:** sigue el paso a paso completo de la v0.9 (`PASO-A-PASO-v0.9.md`) usando este Supabase zip.
+## D. Probar con el Montero
+1. En Faro: **Conectar** → **OBDLink MX+**. Debe aparecer "OBDLink MX+ · lectura rápida · N lecturas/s".
+2. **En vivo → Módulos → Escanear módulos**, con el motor apagado y el contacto en ON (tarda alrededor de 1 minuto).
+3. **En vivo → Pruebas → Prueba de fugas EVAP** → **Ver si mi auto la permite**.
+4. Enciende el motor, déjalo unos minutos en **Sensores**, y revisa **Diagnóstico**: puntaje por sistema, patrones cruzados y "En palabras simples".
+5. Toca **Pedir opinión experta**.
 
-## 3. GitHub (5 min)
-1. **Add file → Upload files:** la carpeta **`app`** → **Commit changes**.
-2. Sube también las carpetas **`docs`** (portal) y **`backend`** → **Commit changes**.
-3. Espera el check verde en **Actions** → descarga el APK desde **Artifacts** → instálalo.
-
-## 4. Probar con el Montero
-1. **Conectar:** en Faro toca **Conectar** y elige **OBDLink MX+**.
-   En **En vivo** debe aparecer "OBDLink MX+ · lectura rápida · N lecturas/s".
-2. **Módulos:** en **En vivo → Módulos**, con el motor apagado y el contacto en ON, toca **Escanear módulos**.
-   Tarda alrededor de 1 minuto.
-   - Lista cada computadora que responde y sus códigos: B (carrocería), C (chasis/ABS), U (red) y P.
-   - Puedes borrar los códigos de un módulo; la app pide confirmación.
-3. **Prueba EVAP:** en **En vivo → Pruebas → Prueba de fugas EVAP**, toca **Ver si mi auto la permite**.
-4. **Pruebas guiadas:** con el MX+ salen más precisas, porque se mide más rápido. La de **arranque** y la del **riel diésel** son las que más mejoran.
-5. **Mecánico experto:** en **Diagnóstico**, toca **Pedir opinión experta** después de escanear los módulos.
-
-Mándame una captura de la pantalla **Módulos** con tu Montero: así veo qué módulos responden y ajusto los nombres.
+Mándame una captura de **Módulos** para ajustar los nombres de los módulos del Montero.

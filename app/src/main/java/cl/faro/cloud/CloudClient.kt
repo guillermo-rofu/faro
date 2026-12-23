@@ -330,6 +330,13 @@ class CloudClient(private val baseUrl: String, private val anonKey: String) {
                 summary = summary, overall = res.str("overall").ifBlank { "regular" }, confidence = res.str("confidence").ifBlank { "media" },
                 hypotheses = hyps, normalForModel = res.strList("normalForModel"), checks = res.strList("checks"),
                 suggestedTests = res.strList("suggestedTests"), dataGaps = res.strList("dataGaps"), model = res.str("model"), createdAt = now,
+                patternReview = (res["patternReview"] as? JsonArray)?.mapNotNull { el ->
+                    val o = el as? JsonObject ?: return@mapNotNull null
+                    val id = o.str("id")
+                    val verdict = o.str("verdict")
+                    if (id.isBlank() || verdict !in setOf("confirma", "descarta", "duda")) null
+                    else cl.faro.diagnosis.PatternReview(id, verdict, o.str("reason"))
+                } ?: emptyList(),
             )
         }
 
