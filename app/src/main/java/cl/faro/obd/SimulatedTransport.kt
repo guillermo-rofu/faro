@@ -17,6 +17,8 @@ class SimulatedTransport(
     private val clock: () -> Long = { System.currentTimeMillis() },
     private val latencyMs: Long = 15,
     seed: Int = 7,
+    /** true = se comporta como un OBDLink MX+ (chip STN); false = como un clon ELM327 (KW905). */
+    private val stn: Boolean = true,
 ) : ObdTransport {
 
     enum class Scenario(val label: String, val description: String) {
@@ -49,11 +51,59 @@ class SimulatedTransport(
 
     override fun close() {}
 
+    // ---------- Módulos simulados (para probar el escaneo de módulos) ----------
+    private class SimEcu(val name: String?, val kwp: Boolean, val dtcs: MutableList<IntArray>)
+    private val ecus: Map<Int, SimEcu> by lazy {
+        mapOf(
+            0x7E0 to SimEcu("ENGINE CONTROL", false, if (scenario == Scenario.MISFIRE) mutableListOf(intArrayOf(0x03, 0x02, 0x00, 0x09)) else mutableListOf()),
+            0x7E1 to SimEcu(null, true, mutableListOf(intArrayOf(0x07, 0x30, 0xE0))),                     // P0730 (KWP)
+            0x760 to SimEcu("ABS/ESP", false, mutableListOf(intArrayOf(0x40, 0x35, 0x1C, 0x09))),         // C0035-1C activo
+            0x770 to SimEcu("SRS AIRBAG", false, mutableListOf(intArrayOf(0xC1, 0x55, 0x87, 0x08))),       // U0155-87 confirmado
+            0x740 to SimEcu(null, false, mutableListOf(intArrayOf(0x9A, 0x2F, 0x13, 0x04))),              // B1A2F-13 pendiente
+        )
+    }
+    private var header = 0x7DF
+
+    private fun physical(cmd: String): String {
+        val ecu = ecus[header] ?: return "NO DATA\r\r"
+        return when {
+            cmd == "3E00" -> "7E 00\r\r"
+            cmd.startsWith("22F1") -> {
+                val did = cmd.substring(2).toInt(16)
+                val txt = when (did) { 0xF197 -> ecu.name; 0xF187 -> "SIM-%03X-001".format(header); else -> null }
+                if (txt == null) "7F 22 31\r\r" else "62 %02X %02X %s\r\r".format(did shr 8, did and 0xFF, hex(*txt.map { it.code }.toIntArray()))
+            }
+            cmd == "1902FF" -> if (ecu.kwp) "7F 19 11\r\r" else "59 02 FF " + ecu.dtcs.joinToString(" ") { hex(*it) } + "\r\r"
+            cmd == "1802FF00" -> if (!ecu.kwp) "7F 18 11\r\r" else "58 %02X ".format(ecu.dtcs.size) + ecu.dtcs.joinToString(" ") { hex(*it) } + "\r\r"
+            cmd == "14FFFFFF" || cmd == "14FF00" -> { ecu.dtcs.clear(); "54\r\r" }
+            else -> "7F %s 11\r\r".format(cmd.take(2))
+        }
+    }
+
+    /** Varios PIDs en un pedido (como un OBDLink): "010C0D05" → "41 0C .. 0D .. 05 .." */
+    private fun multiPid(cmd: String): String {
+        val pids = cmd.drop(2).chunked(2).map { it.toInt(16) }
+        val parts = pids.mapNotNull { pid ->
+            val r = mode01(pid)
+            val b = ElmParser.allBytes(r)
+            if (b.size >= 2 && b[0] == 0x41 && b[1] == pid) hex(*b.copyOfRange(1, b.size)) else null
+        }
+        return if (parts.isEmpty()) "NO DATA\r\r" else "41 " + parts.joinToString(" ") + "\r\r"
+    }
+
     override suspend fun send(command: String, timeoutMs: Long): String {
         if (latencyMs > 0) delay(latencyMs)
         val cmd = command.trim().uppercase().replace(" ", "")
+        if (cmd.startsWith("ATSH")) { header = cmd.drop(4).toIntOrNull(16) ?: 0x7DF; return "OK\r\r" }
+        if (header != 0x7DF && !cmd.startsWith("AT") && !cmd.startsWith("ST")) return physical(cmd)
         return when {
             cmd == "ATZ" -> "ELM327 v1.5\r\r"
+            cmd == "STI" -> if (stn) "STN2255 v5.10.3\r\r" else "?\r\r"
+            cmd == "STDI" -> if (stn) "OBDLink MX+ r1.2\r\r" else "?\r\r"
+            cmd == "0800" -> "48 00 80 00 00 00\r\r"
+            cmd == "0801" -> "48 01\r\r"
+            cmd == "04" -> { ecus[0x7E0]?.dtcs?.clear(); "44\r\r" }
+            cmd.length > 4 && cmd.length % 2 == 0 && cmd.startsWith("01") -> multiPid(cmd)
             cmd == "ATDP" -> "ISO 15765-4 (CAN 11/500)\r\r"
             cmd == "ATDPN" -> "A6\r\r"
             cmd == "ATRV" -> "%.1fV\r\r".format(java.util.Locale.US, state().voltage)

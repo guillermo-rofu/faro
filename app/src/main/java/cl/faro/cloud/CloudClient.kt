@@ -12,6 +12,8 @@ import cl.faro.obd.Sensor
 import cl.faro.purchase.CloudForecast
 import cl.faro.purchase.CloudForecastItem
 import cl.faro.diagnosis.ExpertHypothesis
+import cl.faro.diagnosis.QuotePayload
+import cl.faro.diagnosis.RequestStatus
 import cl.faro.diagnosis.ExpertOpinion
 import cl.faro.diagnosis.Severity
 import cl.faro.vehicle.CatalogCandidate
@@ -90,6 +92,50 @@ class CloudClient(private val baseUrl: String, private val anonKey: String) {
         } catch (e: Exception) {
             0 to null
         }
+    }
+
+    // ---------------- Cotizaciones de talleres (función "solicitudes") ----------------
+
+    data class CreatedRequest(val id: String, val token: String, val expiresAt: String)
+
+    /** Crea una solicitud. La ubicación ya viene redondeada (~1 km); si es null, el servidor usa el centro de la comuna. */
+    fun requestQuotes(
+        profile: VehicleProfile, km: Int?, diagnosis: JsonObject, note: String, name: String, phone: String,
+        lat: Double?, lng: Double?, comuna: String, device: String,
+    ): Pair<CreatedRequest?, String> {
+        val body = buildJsonObject {
+            put("action", "create")
+            put("vehicle", buildJsonObject {
+                vehicleJson(profile).forEach { (k, v) -> put(k, v) }
+                put("trim", profile.trim)
+                km?.let { put("km", it) }
+            })
+            put("diagnosis", diagnosis)
+            put("note", note.take(500))
+            put("contact", buildJsonObject { put("name", name); put("phone", phone) })
+            if (lat != null && lng != null) put("location", buildJsonObject { put("lat", lat); put("lng", lng) })
+            put("comuna", comuna)
+            put("device", device)
+        }
+        val (code, res) = callWithError("solicitudes", body, 30_000)
+        if (code in 200..299 && res != null && res.str("id").isNotBlank()) return CreatedRequest(res.str("id"), res.str("token"), res.str("expira")) to ""
+        return null to (res?.str("error")?.ifBlank { null } ?: if (code == 0) "Sin conexión con el servidor de Faro." else "No se pudo enviar (HTTP $code).")
+    }
+
+    fun requestStatus(id: String, token: String): Pair<RequestStatus?, String> = requestAction("offers", id, token)
+
+    fun acceptOffer(id: String, token: String, offerId: String): Pair<RequestStatus?, String> = requestAction("accept", id, token) { put("offerId", offerId) }
+
+    fun cancelRequest(id: String, token: String): Boolean {
+        val (code, res) = callWithError("solicitudes", buildJsonObject { put("action", "cancel"); put("id", id); put("token", token) }, 20_000)
+        return code in 200..299 && (res?.get("ok") as? JsonPrimitive)?.booleanOrNull == true
+    }
+
+    private fun requestAction(action: String, id: String, token: String, extra: kotlinx.serialization.json.JsonObjectBuilder.() -> Unit = {}): Pair<RequestStatus?, String> {
+        val body = buildJsonObject { put("action", action); put("id", id); put("token", token); extra() }
+        val (code, res) = callWithError("solicitudes", body, 20_000)
+        if (code in 200..299 && res != null) QuotePayload.parseStatus(res)?.let { return it to "" }
+        return null to (res?.str("error")?.ifBlank { null } ?: if (code == 0) "Sin conexión." else "Error HTTP $code")
     }
 
     /** Opinión del mecánico experto (IA) sobre el resumen de la sesión. Devuelve la opinión o el motivo del fallo. */

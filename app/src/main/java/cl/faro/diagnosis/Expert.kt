@@ -73,6 +73,7 @@ object ExpertSummary {
         selfTests: List<TestResult>?,
         guided: Map<String, TestVerdict>,
         protocol: String,
+        modules: List<cl.faro.obd.EcuModule>? = null,
     ): JsonObject = buildJsonObject {
         val running = input.samples.filter { (it[Sensor.RPM] ?: 0.0) > 400 }
         val minutes = if (running.size >= 2) (running.last().t - running.first().t) / 60_000.0 else 0.0
@@ -130,6 +131,19 @@ object ExpertSummary {
                 addJsonObject {
                     put("test", id); put("level", v.level.name); put("headline", v.headline)
                     putJsonArray("details") { v.details.take(3).forEach { add(kotlinx.serialization.json.JsonPrimitive(it)) } }
+                }
+            }
+        }
+        // Otros módulos del auto (ABS, airbag, carrocería, transmisión…) con sus códigos
+        putJsonArray("modules") {
+            modules.orEmpty().take(20).forEach { m ->
+                addJsonObject {
+                    put("name", m.displayName); put("address", m.address)
+                    putJsonArray("dtcs") {
+                        m.dtcs.orEmpty().take(10).forEach { d ->
+                            addJsonObject { put("code", d.full); put("status", d.statusLabel); put("description", d.description) }
+                        }
+                    }
                 }
             }
         }

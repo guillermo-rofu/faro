@@ -1,3 +1,5 @@
+# Compila Faro en la nube (gratis en repos de GitHub) y entrega el APK listo para instalar.
+# Pestaña Actions → "Build Faro" → descarga el artefacto "faro-debug-apk".
 name: Build Faro
 
 on:
@@ -14,7 +16,7 @@ jobs:
           distribution: temurin
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v4
-      - name: Backend (opcional)
+      - name: Backend (opcional, desde los Secrets del repo)
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}

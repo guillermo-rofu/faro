@@ -22,6 +22,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.FilterChip
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -69,9 +71,14 @@ fun LiveScreen(state: UiState, onConnect: () -> Unit) {
         Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp)) {
             Text("En vivo", style = MaterialTheme.typography.headlineMedium)
             if (state.source.isNotBlank()) Text(state.source, style = MaterialTheme.typography.bodySmall, color = TextMuted)
+            if (state.adapterName.isNotBlank()) Text(
+                listOfNotNull(state.adapterName, if (state.adapterFast) "lectura rápida" else null,
+                    state.readsPerSecond.takeIf { it > 0 }?.let { "$it lecturas/s" }).joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall, color = if (state.adapterFast) Ok else TextMuted,
+            )
             Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("Sensores", "Pruebas", "Cobertura").forEachIndexed { i, label ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                listOf("Sensores", "Pruebas", "Módulos", "Cobertura").forEachIndexed { i, label ->
                     FilterChip(selected = section == i, onClick = { section = i }, label = { Text(label) })
                 }
             }
@@ -81,6 +88,7 @@ fun LiveScreen(state: UiState, onConnect: () -> Unit) {
                 state.phase != Phase.MONITORING && state.live.isEmpty() -> NotConnected(state, onConnect)
                 section == 0 -> SensorsGrid(state)
                 section == 1 -> TestsPanel(state)
+                section == 2 -> ModulesPanel(state)
                 else -> CoveragePanel(state)
             }
         }

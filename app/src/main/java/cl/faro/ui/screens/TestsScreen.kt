@@ -96,15 +96,38 @@ fun TestsPanel(state: UiState) {
                 }
             }
         }
+        item { EvapCard(state, connected) }
         item {
-            SectionCard(title = "¿Y las pruebas de actuadores?") {
+            SectionCard(title = "¿Y las demás pruebas de actuadores?") {
                 Text(
-                    "Activar piezas desde el teléfono (ventilador, inyectores, bomba de ABS, válvula EGR) no es parte del estándar OBD2: " +
-                        "cada marca usa comandos propios, muchas veces protegidos con clave, y hacerlo mal puede dañar piezas. " +
-                        "Por eso Faro no lo hace por ahora; esas pruebas quedan para el taller con su equipo de marca.",
+                    "La prueba EVAP es la única prueba de actuador estandarizada en OBD2. Activar otras piezas desde el teléfono " +
+                        "(ventilador, inyectores, bomba de ABS, válvula EGR, regeneración del filtro de partículas) usa comandos propios de cada marca, " +
+                        "casi siempre protegidos con clave del fabricante, y un error puede dañar piezas. Faro no las activa; " +
+                        "para eso están el equipo de marca del taller o la app oficial de tu scanner con los add-ons del fabricante.",
                     style = MaterialTheme.typography.bodySmall, color = TextMuted,
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun EvapCard(state: UiState, connected: Boolean) {
+    SectionCard(title = "Prueba de fugas EVAP (actuador)") {
+        Text(
+            "Le pide al computador del motor que cierre el sistema de vapores de combustible y busque fugas (tapa del estanque, mangueras, " +
+                "válvula de purga). Es la única prueba de actuador del estándar OBD2 y pocos autos la permiten.",
+            style = MaterialTheme.typography.bodySmall, color = TextMuted,
+        )
+        Spacer(Modifier.height(8.dp))
+        when (state.evapSupported) {
+            null -> OutlinedButton(onClick = { MonitorManager.checkEvap() }, enabled = connected) { Text("Ver si mi auto la permite") }
+            true -> Button(onClick = { MonitorManager.runEvap() }, enabled = connected) { Text("Iniciar prueba EVAP") }
+            false -> {}
+        }
+        if (state.evapMessage.isNotBlank()) {
+            Text(state.evapMessage, style = MaterialTheme.typography.bodySmall, color = if (state.evapSupported == true) Ok else TextMuted,
+                modifier = Modifier.padding(top = 6.dp))
         }
     }
 }

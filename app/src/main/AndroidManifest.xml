@@ -4,6 +4,8 @@
 
     <!-- Backend opcional (precios de mercado, proyección, dataset) -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Ubicación APROXIMADA (~1 km), solo al pedir cotizaciones a talleres cercanos -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
 
     <!-- Bluetooth en Android 11 o anterior -->
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />

@@ -556,6 +556,14 @@ export function buildPrompt(v: Vehicle, km: number | null, s: Obj): string {
     const o = (g ?? {}) as Obj;
     return `  ${str(o.test, 30)}: ${str(o.level, 15)} — ${str(o.headline, 100)}. ${strs(o.details, 3, 200).join(" ")}`;
   });
+  const modules = arr(s.modules).slice(0, 20).map((m) => {
+    const o = (m ?? {}) as Obj;
+    const codes = arr(o.dtcs).slice(0, 10).map((d) => {
+      const x = (d ?? {}) as Obj;
+      return `${str(x.code, 12)} (${str(x.status, 15)}: ${str(x.description, 120)})`;
+    });
+    return `  ${str(o.name, 60)} [${str(o.address, 6)}]: ${codes.length ? codes.join("; ") : "sin códigos"}`;
+  });
   const local = arr(s.localFindings).slice(0, 12).map((f) => {
     const o = (f ?? {}) as Obj;
     return `  [${str(o.severity, 10)}] ${str(o.title, 100)}: ${strs(o.evidence, 3, 200).join(" ")}`;
@@ -571,6 +579,7 @@ ${sensorTable(s.conditions) || "  (sin datos)"}
 CÓDIGOS: guardados ${strs(dtc.stored, 20, 8).join(", ") || "ninguno"} · pendientes ${strs(dtc.pending, 20, 8).join(", ") || "ninguno"} · permanentes ${strs(dtc.permanent, 20, 8).join(", ") || "ninguno"}
 Check engine: ${mon.milOn === true ? "ENCENDIDO" : "apagado"} · autodiagnósticos incompletos: ${fmt(mon.incomplete)} de ${fmt(mon.available)}
 ${tests.length ? `AUTODIAGNÓSTICO DE LA ECU (modo 06):\n${tests.join("\n")}` : "AUTODIAGNÓSTICO DE LA ECU: no disponible"}
+${modules.length ? `OTROS MÓDULOS DEL AUTO (escaneo UDS/KWP; B = carrocería, C = chasis, U = red, el sufijo es el tipo de falla):\n${modules.join("\n")}` : "OTROS MÓDULOS: no se escanearon"}
 ${guided.length ? `PRUEBAS GUIADAS HECHAS:\n${guided.join("\n")}` : "PRUEBAS GUIADAS: ninguna"}
 ${local.length ? `LO QUE YA DETECTÓ EL MOTOR DE REGLAS DEL TELÉFONO:\n${local.join("\n")}` : "MOTOR DE REGLAS: sin hallazgos"}
 

@@ -29,6 +29,21 @@ data class AppSettings(
     val votedPatterns: List<String> = emptyList(),   // patrones de VIN (11 car.) ya confirmados con un padrón desde este teléfono
     val installId: String = "",                      // aleatorio, solo para contar un voto por teléfono
     val theme: String = "auto",                      // auto | light | dark
+    // datos para pedir cotizaciones (se recuerdan para no escribirlos cada vez)
+    val contactName: String = "",
+    val contactPhone: String = "",
+    val comuna: String = "",
+)
+
+/** Solicitud de cotización enviada desde este teléfono. El token permite ver ofertas y aceptar: no sale del teléfono. */
+@Serializable
+data class QuoteRequestRecord(
+    val id: String,
+    val token: String,
+    val carId: String,
+    val createdAt: Long,
+    val title: String,
+    val expiresAt: String = "",
 )
 
 /** Un auto del garaje: su ficha, su kilometraje de tablero y su historial de salud. */
@@ -73,6 +88,14 @@ class Store(context: Context) {
     private val historyFile get() = File(dir, "health_history.json")
     private val settingsFile get() = File(dir, "settings.json")
     private val garageFile get() = File(dir, "garage.json")
+    private val requestsFile get() = File(dir, "quote_requests.json")
+
+    fun loadRequests(): List<QuoteRequestRecord> =
+        runCatching { json.decodeFromString<List<QuoteRequestRecord>>(requestsFile.readText()) }.getOrDefault(emptyList())
+
+    fun saveRequests(list: List<QuoteRequestRecord>) {
+        runCatching { requestsFile.writeText(json.encodeToString(list.takeLast(30))) }
+    }
 
     /**
      * Garaje de autos. La primera vez se arma con el auto único de versiones anteriores

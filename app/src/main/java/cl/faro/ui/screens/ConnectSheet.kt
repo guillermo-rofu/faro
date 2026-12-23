@@ -154,7 +154,8 @@ fun ConnectSheet(onDismiss: () -> Unit) {
                     Text("Conectar escáner", style = MaterialTheme.typography.titleLarge)
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        "Enchufa el KW905 al puerto OBD2 (bajo el volante) y pon el contacto en ON.",
+                        "Enchufa tu escáner (KW905, OBDLink MX+ u otro ELM327) al puerto OBD2 bajo el volante y pon el contacto en ON. " +
+                            "Un OBDLink se vincula una vez en el Bluetooth del teléfono, presionando el botón \"Connect\" del escáner.",
                         style = MaterialTheme.typography.bodyMedium, color = TextMuted,
                     )
                     Spacer(Modifier.height(20.dp))

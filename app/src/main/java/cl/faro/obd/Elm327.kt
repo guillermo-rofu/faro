@@ -6,12 +6,27 @@ package cl.faro.obd
  */
 class Elm327(private val transport: ObdTransport) {
 
+    companion object {
+        /** Direcciones de diagnóstico físicas en CAN 11 bits (respuesta = pedido + 8). 7DF es la funcional: se omite. */
+        val DEFAULT_SCAN_IDS: List<Int> = (0x700..0x7F7).filter { it != 0x7DF && it !in 0x7E8..0x7EF }
+    }
+
     var adapterVersion: String = ""
         private set
     var protocolDescription: String = ""
         private set
     var isCan: Boolean = true
         private set
+    /** Nombre del adaptador (p.ej. "OBDLink MX+") y si tiene chip STN (OBDLink): más rápido y con comandos extendidos. */
+    var adapterName: String = ""
+        private set
+    var isStn: Boolean = false
+        private set
+    /** Número de protocolo ELM (6 = CAN 11 bits 500k, 8 = CAN 11 bits 250k, 7/9 = 29 bits). */
+    var protocolNumber: Char = '0'
+        private set
+    private var multiPidOk = true
+    private var multiPidFailures = 0
 
     suspend fun initialize() {
         val reset = transport.send("ATZ", 4_000)
@@ -29,7 +44,189 @@ class Elm327(private val transport: ObdTransport) {
         }
         protocolDescription = ElmParser.cleanLines(transport.send("ATDP", 1_500)).firstOrNull() ?: ""
         val dpn = ElmParser.cleanLines(transport.send("ATDPN", 1_500)).firstOrNull()?.removePrefix("A") ?: ""
+        protocolNumber = dpn.firstOrNull() ?: '0'
         isCan = dpn.firstOrNull()?.let { it in '6'..'9' || it in 'A'..'C' } ?: true
+        detectAdapter()
+    }
+
+    /** Los OBDLink (chip STN) responden a STI; los clones ELM327 contestan "?". */
+    private suspend fun detectAdapter() {
+        val sti = runCatching { ElmParser.cleanLines(transport.send("STI", 1_500)).firstOrNull() }.getOrNull().orEmpty()
+        isStn = sti.contains("STN")
+        adapterName = if (isStn) {
+            val di = runCatching { ElmParser.cleanLines(transport.send("STDI", 1_500)).firstOrNull() }.getOrNull().orEmpty()
+            prettyAdapter(di.ifBlank { sti })
+        } else adapterVersion.ifBlank { "ELM327" }
+    }
+
+    private fun prettyAdapter(raw: String): String {
+        val r = raw.uppercase()
+        return when {
+            r.contains("MX+") || r.contains("MXP") || r.contains("MX PLUS") -> "OBDLink MX+"
+            r.contains("OBDLINK") -> raw.substringBefore(" R").trim()
+            else -> raw
+        }
+    }
+
+    /** Lectura rápida: hasta 6 PIDs por pedido (solo CAN y adaptadores STN; si falla, vuelve a uno por uno). */
+    val canBatch: Boolean get() = isCan && isStn && multiPidOk
+
+    suspend fun readMany(sensors: List<Sensor>): Map<Sensor, Double> {
+        val out = mutableMapOf<Sensor, Double>()
+        val obd = sensors.filter { it.pid > 0 }
+        if (Sensor.BATTERY_VOLTAGE in sensors) readAdapterVoltage()?.let { out[Sensor.BATTERY_VOLTAGE] = it }
+        if (!canBatch) {
+            for (s in obd) readSensor(s)?.let { out[s] = it }
+            return out
+        }
+        val byPid = obd.groupBy { it.pid }
+        for (chunk in byPid.keys.chunked(6)) {
+            val raw = transport.send("01" + chunk.joinToString("") { "%02X".format(it) }, 2_000)
+            val got = ElmParser.parseMultiPid(raw, chunk.associateWith { pid -> byPid.getValue(pid).first().bytes })
+            if (got.isEmpty()) {
+                if (++multiPidFailures >= 3) multiPidOk = false
+                for (pid in chunk) for (s in byPid.getValue(pid)) readSensor(s)?.let { out[s] = it }
+                continue
+            }
+            multiPidFailures = 0
+            for ((pid, data) in got) for (s in byPid.getValue(pid)) runCatching { s.decode(data) }.getOrNull()?.let { out[s] = it }
+        }
+        return out
+    }
+
+    // ---------------- Modo 08: prueba del sistema EVAP (única prueba de actuador estandarizada en OBD2) ----------------
+
+    /** ¿El auto permite pedir la prueba de fugas EVAP (modo 08, TID 01)? */
+    suspend fun evapTestSupported(): Boolean {
+        val raw = runCatching { transport.send("0800", 3_000) }.getOrDefault("")
+        for (line in ElmParser.cleanLines(raw)) {
+            val b = ElmParser.lineToBytes(line) ?: continue
+            for (i in 0 until b.size - 5) if (b[i] == 0x48 && b[i + 1] == 0x00) return (b[i + 2] and 0x80) != 0
+        }
+        return false
+    }
+
+    /** Pide al auto que ejecute la prueba de fugas EVAP. true = la ECU aceptó (el resultado aparece luego en modo 06). */
+    suspend fun runEvapTest(): Boolean {
+        val raw = runCatching { transport.send("0801", 5_000) }.getOrDefault("")
+        return ElmParser.cleanLines(raw).mapNotNull { ElmParser.lineToBytes(it) }.any { b ->
+            (0 until b.size - 1).any { b[it] == 0x48 && b[it + 1] == 0x01 }
+        }
+    }
+
+    /** Borra códigos del motor y apaga el check engine (modo 04). También reinicia los autodiagnósticos. */
+    suspend fun clearEngineCodes(): Boolean {
+        val raw = runCatching { transport.send("04", 5_000) }.getOrDefault("")
+        return ElmParser.cleanLines(raw).mapNotNull { ElmParser.lineToBytes(it) }.any { b -> b.contains(0x44) }
+    }
+
+    // ---------------- Escaneo de módulos (UDS / KWP2000 sobre CAN 11 bits), solo lectura ----------------
+
+    /** El escaneo de módulos funciona en CAN de 11 bits (la mayoría de los autos 2008+). */
+    val canScanModules: Boolean get() = protocolNumber == '6' || protocolNumber == '8'
+
+    /**
+     * Busca todas las computadoras del auto (motor, transmisión, ABS, airbag, carrocería, tablero…) en las direcciones
+     * de diagnóstico 0x700–0x7F7 y lee su nombre y sus códigos de falla.
+     * Solo usa servicios de LECTURA: TesterPresent (3E), ReadDataByIdentifier (22) y ReadDTCInformation (19/18).
+     * Nunca entra en sesiones de programación, no desbloquea seguridad ni activa piezas.
+     */
+    suspend fun scanModules(ids: List<Int> = DEFAULT_SCAN_IDS, onProgress: (Int, Int) -> Unit = { _, _ -> }): List<EcuModule> {
+        val found = mutableListOf<EcuModule>()
+        try {
+            for (cmd in listOf("ATH0", "ATAT0", "ATST 19", "ATFCSD 300000", "ATFCSM 1")) runCatching { transport.send(cmd, 1_000) }
+            ids.forEachIndexed { i, req ->
+                onProgress(i, ids.size)
+                val resp = req + 8
+                target(req, resp)
+                val probe = runCatching { transport.send("3E00", 600) }.getOrDefault("")
+                val pb = ElmParser.allBytes(probe)
+                val alive = Uds.positive(pb, 0x3E) || Uds.negative(pb, 0x3E) != null
+                if (!alive) return@forEachIndexed
+                runCatching { transport.send("ATST 64", 800) }      // las respuestas largas necesitan más tiempo
+                found += readModule(req, resp)
+                runCatching { transport.send("ATST 19", 800) }
+            }
+            onProgress(ids.size, ids.size)
+        } finally {
+            restoreObd()
+        }
+        return found
+    }
+
+    private suspend fun target(req: Int, resp: Int) {
+        runCatching { transport.send("ATSH %03X".format(req), 800) }
+        runCatching { transport.send("ATCRA %03X".format(resp), 800) }
+        runCatching { transport.send("ATFCSH %03X".format(req), 800) }
+    }
+
+    private suspend fun readModule(req: Int, resp: Int): EcuModule {
+        val name = readDid(0xF197) ?: readDid(0xF18A)
+        val part = readDid(0xF187) ?: readDid(0xF191)
+        val sw = readDid(0xF195) ?: readDid(0xF189)
+        var protocol = "UDS"
+        var dtcs: List<ModuleDtc>? = null
+        var note = ""
+        val raw = sendPatient("1902FF", 0x19)
+        val b = ElmParser.allBytes(raw)
+        when {
+            Uds.positive(b, 0x19) -> dtcs = Uds.parseUdsDtcs(b)
+            else -> {
+                // Módulos antiguos hablan KWP2000: ReadDTCByStatus
+                val kraw = sendPatient("1802FF00", 0x18)
+                val kb = ElmParser.allBytes(kraw)
+                if (Uds.positive(kb, 0x18)) { protocol = "KWP2000"; dtcs = Uds.parseKwpDtcs(kb) }
+                else note = Uds.nrcText(Uds.negative(b, 0x19) ?: Uds.negative(kb, 0x18))
+            }
+        }
+        return EcuModule(req, resp, name, part, sw, protocol, dtcs, note)
+    }
+
+    private suspend fun readDid(did: Int): String? {
+        val raw = runCatching { transport.send("22%04X".format(did), 1_500) }.getOrDefault("")
+        return Uds.parseDidAscii(ElmParser.allBytes(raw), did)
+    }
+
+    /** Algunos módulos contestan "espera" (7F xx 78) antes de la respuesta real. */
+    private suspend fun sendPatient(cmd: String, sid: Int): String {
+        var raw = runCatching { transport.send(cmd, 3_000) }.getOrDefault("")
+        repeat(3) {
+            val b = ElmParser.allBytes(raw)
+            if (Uds.negative(b, sid) == 0x78 && !Uds.positive(b, sid)) {
+                raw += runCatching { transport.send("", 3_000) }.getOrDefault("")   // retorno vacío = seguir escuchando
+            } else return raw
+        }
+        return raw
+    }
+
+    /** Borra los códigos de un módulo (UDS 14 FFFFFF; KWP 14 FF00). Solo cuando la persona lo confirma. */
+    suspend fun clearModuleCodes(m: EcuModule): Boolean {
+        try {
+            for (cmd in listOf("ATH0", "ATST 64", "ATFCSD 300000", "ATFCSM 1")) runCatching { transport.send(cmd, 1_000) }
+            target(m.requestId, m.responseId)
+            val raw = if (m.protocol == "KWP2000") sendPatient("14FF00", 0x14) else sendPatient("14FFFFFF", 0x14)
+            return Uds.positive(ElmParser.allBytes(raw), 0x14)
+        } finally {
+            restoreObd()
+        }
+    }
+
+    /** Relee solo los códigos de un módulo (tras borrarlos o para refrescar). */
+    suspend fun rereadModule(m: EcuModule): EcuModule {
+        try {
+            for (cmd in listOf("ATH0", "ATST 64", "ATFCSD 300000", "ATFCSM 1")) runCatching { transport.send(cmd, 1_000) }
+            target(m.requestId, m.responseId)
+            return readModule(m.requestId, m.responseId).let { fresh ->
+                fresh.copy(name = fresh.name ?: m.name, partNumber = fresh.partNumber ?: m.partNumber, software = fresh.software ?: m.software)
+            }
+        } finally {
+            restoreObd()
+        }
+    }
+
+    /** Vuelve al modo OBD normal (pedidos funcionales a 7DF, filtros automáticos). */
+    private suspend fun restoreObd() {
+        for (cmd in listOf("ATFCSM 0", "ATCRA", "ATSH 7DF", "ATST 32", "ATAT1")) runCatching { transport.send(cmd, 1_000) }
     }
 
     /** PIDs del modo 01 que la ECU declara soportar. */
@@ -111,6 +308,31 @@ object ElmParser {
         if (hex.isEmpty() || hex.length % 2 != 0) return null
         if (!hex.all { it in '0'..'9' || it in 'A'..'F' }) return null
         return IntArray(hex.length / 2) { hex.substring(it * 2, it * 2 + 2).toInt(16) }
+    }
+
+    /** Todos los bytes de datos de una respuesta (multi-trama incluida), en orden. */
+    fun allBytes(raw: String): IntArray = cleanLines(raw).mapNotNull { lineToBytes(it) }.flatMap { it.toList() }.toIntArray()
+
+    /**
+     * Respuesta a un pedido de varios PIDs (p.ej. "010C0D05"): 41 0C a b 0D a 05 a …
+     * [lengths] = bytes de datos de cada PID pedido. Si aparece un PID desconocido se detiene (no se puede seguir alineado).
+     */
+    fun parseMultiPid(raw: String, lengths: Map<Int, Int>): Map<Int, IntArray> {
+        val out = linkedMapOf<Int, IntArray>()
+        val b = allBytes(raw)
+        var i = 0
+        while (i < b.size) {
+            if (b[i] != 0x41) { i++; continue }
+            var j = i + 1
+            while (j < b.size) {
+                val n = lengths[b[j]] ?: break
+                if (j + 1 + n > b.size) break
+                out.putIfAbsent(b[j], b.copyOfRange(j + 1, j + 1 + n))
+                j += 1 + n
+            }
+            i = maxOf(j, i + 1)
+        }
+        return out
     }
 
     fun parseMode01(raw: String, pid: Int, nBytes: Int): IntArray? {

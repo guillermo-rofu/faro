@@ -75,12 +75,12 @@ fun DiagnosisScreen(state: UiState) {
                                 putExtra(Intent.EXTRA_SUBJECT, "Prediagnóstico ${state.profile.displayName}")
                                 putExtra(Intent.EXTRA_TEXT, text)
                             }
-                            context.startActivity(Intent.createChooser(send, "Enviar diagnóstico a un taller"))
+                            context.startActivity(Intent.createChooser(send, "Compartir diagnóstico"))
                         },
                     ) {
                         Icon(Icons.Rounded.Share, contentDescription = null)
                         Spacer(Modifier.width(6.dp))
-                        Text("Cotizar")
+                        Text("Compartir")
                     }
                 }
                 Spacer(Modifier.height(4.dp))
@@ -95,6 +95,7 @@ fun DiagnosisScreen(state: UiState) {
             item { CodesCard(state) }
         }
         if (a != null) item { ExpertCard(state) }
+        if (a != null) item { QuotesCard(state) }
         when {
             a == null -> item { EmptyState("Aún no hay análisis", "Conecta el escáner o inicia el modo demo. El primer resultado aparece en segundos y mejora a medida que manejas.") }
             a.findings.isEmpty() -> item {

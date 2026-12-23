@@ -265,3 +265,28 @@ class ExpertTest {
         assertEquals(listOf("vacuum"), o.suggestedTests)
     }
 }
+
+class QuotesTest {
+    @Test fun payloadParaElTallerYOfertas() {
+        val p = VehicleProfile()
+        val samples = (0 until 120).map { Sample(it * 1000L, mapOf(Sensor.RPM to 760.0, Sensor.COOLANT_TEMP to 88.0, Sensor.SPEED to 0.0,
+            Sensor.THROTTLE to 0.0, Sensor.LTFT_B1 to 15.0, Sensor.STFT_B1 to 4.0, Sensor.FUEL_SYSTEM to 2.0)) }
+        val input = AnalysisInput(samples, listOf("P0171"), emptyList(), MonitorStatus(true, 1, 5, 0, false), p, RangeProfileFactory.build(p))
+        val r = cl.faro.diagnosis.DiagnosisEngine.analyze(input, 120_000, 2026)
+        val json = cl.faro.diagnosis.QuotePayload.build(r, listOf("P0171"), emptyList(), listOf("P0420"), null).toString()
+        assertTrue(json.contains("\"code\":\"P0171\"") && json.contains("\"kind\":\"permanent\""))
+        assertTrue(json.contains("\"findings\"") && json.contains("\"causes\"") && json.contains("\"health\""))
+        assertFalse(json.contains("vin", ignoreCase = true))
+
+        val res = kotlinx.serialization.json.Json.parseToJsonElement(
+            """{"id":"aaaaaaaa-0000-0000-0000-000000000001","estado":"abierta","expira":"2026-12-10T12:00:00Z","ofertas":[
+               {"id":"c2","taller":"Taller B","distancia_km":5.2,"total_clp":180000,"items":[{"nombre":"Inyector","repuestos_clp":150000,"mano_obra_clp":30000}],"plazo_dias":3,"retiro":false,"mensaje":"","estado":"enviada","contacto":null},
+               {"id":"c1","taller":"Taller A","distancia_km":2.8,"total_clp":100000,"items":[],"plazo_dias":1,"retiro":true,"mensaje":"Incluye diagnóstico","estado":"enviada","contacto":null}]}"""
+        ) as kotlinx.serialization.json.JsonObject
+        val st = cl.faro.diagnosis.QuotePayload.parseStatus(res)!!
+        assertTrue(st.open)
+        assertEquals(listOf("Taller A", "Taller B"), st.offers.map { it.workshop })   // ordenadas por precio
+        assertEquals(150000L, st.offers[1].items.single().partsClp)
+        assertNull(st.accepted)
+    }
+}

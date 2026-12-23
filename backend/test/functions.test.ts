@@ -35,6 +35,10 @@ globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) =>
   const url = new URL(String(input));
   seenUrls.push(String(input));
   if (init?.body) seenBodies.push(String(init.body));
+  if (url.hostname.includes("nominatim")) {
+    const q = url.searchParams.get("q") ?? "";
+    return new Response(JSON.stringify(q.startsWith("Ñuñoa") ? [{ lat: "-33.4569", lon: "-70.5977" }] : []), { status: 200 });
+  }
   if (url.hostname.includes("vpic.nhtsa")) {
     return new Response(JSON.stringify({ Results: [nhtsaReply] }), { status: 200 });
   }
@@ -59,6 +63,21 @@ globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) =>
     }), { status: 200 });
   }
   const table = url.pathname.replace("/rest/v1/", "");
+  if (table === "rpc/ofertas_solicitud" || table === "rpc/aceptar_cotizacion" || table === "rpc/cancelar_solicitud") {
+    const a = JSON.parse(String(init?.body));
+    const sol = (tables.solicitudes ?? []).find((x) => x.id === a.p_id && x.token_hash === a.p_token_hash);
+    if (table === "rpc/ofertas_solicitud") {
+      if (!sol) return new Response("null", { status: 200 });
+      const accepted = sol.estado === "adjudicada";
+      return new Response(JSON.stringify({ id: sol.id, estado: sol.estado ?? "abierta", ofertas: [
+        { id: "of-1", taller: "Taller Providencia", total_clp: 100000, distancia_km: 2.8, estado: accepted ? "aceptada" : "enviada",
+          contacto: accepted ? { telefono: "+56911111111" } : null },
+      ] }), { status: 200 });
+    }
+    if (!sol || (sol.estado ?? "abierta") !== "abierta") return new Response("false", { status: 200 });
+    sol.estado = table === "rpc/aceptar_cotizacion" ? "adjudicada" : "cancelada";
+    return new Response("true", { status: 200 });
+  }
   if (table === "rpc/familias_marca") {
     if (familiasRpcOff) return new Response('{"message":"function not found"}', { status: 404 });
     const a = JSON.parse(String(init?.body));
@@ -127,6 +146,7 @@ const gem = await import("../supabase/functions/_shared/gemini.ts");
 let familiasRpcOff = false;
 const vcat = await import("../supabase/functions/vehicle-catalog/index.ts");
 const expert = await import("../supabase/functions/expert-diagnosis/index.ts");
+const sol = await import("../supabase/functions/solicitudes/index.ts");
 const cat = await import("../supabase/functions/_shared/catalog.ts");
 
 const post = (body: unknown) => new Request("https://x/fn", { method: "POST", body: JSON.stringify(body) });
@@ -264,7 +284,7 @@ test("seguridad: con llaves configuradas, solo la app (apikey correcta) puede ll
 });
 
 test("bundles de un solo archivo (para el editor web) se comportan igual", async () => {
-  for (const fn of ["estimate-price", "forecast", "ingest-session", "vehicle-info", "vehicle-catalog", "expert-diagnosis"]) {
+  for (const fn of ["estimate-price", "forecast", "ingest-session", "vehicle-info", "vehicle-catalog", "expert-diagnosis", "solicitudes"]) {
     const m = await import(`../dist/${fn}/index.ts`);
     assert.ok([400, 403].includes((await m.handler(post({}))).status), fn);
   }
@@ -503,6 +523,7 @@ const sessionSummary = {
   selfTests: [{ component: "EGR banco 1", test: "Prueba 0x01", value: 12, min: 0, max: 30, unit: "", passed: true }],
   guided: [{ test: "rail", level: "WARN", headline: "La presión no sube bien al acelerar", details: ["Ralentí: 14 MPa · máximo al acelerar: 19 MPa."] }],
   localFindings: [{ severity: "WARNING", title: "Presión del riel de combustible baja en ralentí", evidence: ["Promedio en ralentí: 14 MPa."] }],
+  modules: [{ name: "ABS/ESP", address: "760", dtcs: [{ code: "C0035-1C", status: "Activo", description: "Voltaje fuera de rango" }] }],
 };
 
 test("mecánico experto: arma el caso completo sin códigos y valida la respuesta de la IA", async () => {
@@ -523,6 +544,7 @@ test("mecánico experto: arma el caso completo sin códigos y valida la respuest
   assert.ok(prompt.includes("Presión riel de combustible") && prompt.includes("prom 14.2"), "la tabla de sensores va en el prompt");
   assert.ok(prompt.includes("182000 km") && prompt.includes("Mitsubishi Montero 2015"));
   assert.ok(prompt.includes("injector_replace") && prompt.includes("ANTES de que el auto encienda el check engine"));
+  assert.ok(prompt.includes("ABS/ESP [760]: C0035-1C (Activo"), "los códigos de otros módulos van en el prompt");
   assert.equal(r.aiStatus, "ok");
   assert.equal(r.hypotheses.length, 2, "se descarta la hipótesis sin título");
   assert.equal(r.hypotheses[0].title, "Filtro de combustible tapado", "ordenadas por probabilidad");
@@ -540,4 +562,46 @@ test("mecánico experto: entradas inválidas y falla de la IA", async () => {
   geminiReply = "no es json";
   const r = await expert.handler(post({ vehicle: montero2015, summary: sessionSummary }));
   assert.equal(r.status, 502);
+});
+
+test("solicitudes: el cliente pide cotización, ve ofertas sin contacto y al aceptar recibe el del taller", async () => {
+  const base = {
+    action: "create",
+    vehicle: { ...montero2015, km: 182000, vin: "JMBMYV88WFJ400265" },
+    diagnosis: { findings: [{ title: "Presión del riel baja" }], dtcs: [] },
+    contact: { name: "Juan", phone: "+56 9 9999 9999" },
+    location: { lat: -33.45678, lng: -70.60123 },
+    device: "a1b2c3d4e5f60718",
+  };
+  const c = await (await sol.handler(post(base))).json();
+  assert.ok(c.id && c.token.length >= 40);
+  const row = tables.solicitudes[0];
+  assert.equal(row.lat, -33.46, "ubicación redondeada a ~1 km");
+  assert.equal(row.lng, -70.6);
+  assert.notEqual(row.token_hash, c.token, "solo se guarda el hash del token");
+  assert.equal(JSON.stringify(row.vehiculo).includes("JMBMYV"), false, "el VIN no viaja al taller");
+  assert.equal((row.contacto as Record<string, string>).telefono, "+56999999999");
+
+  assert.equal((await sol.handler(post({ action: "offers", id: c.id, token: "x".repeat(48) }))).status, 404, "token malo");
+  const o = await (await sol.handler(post({ action: "offers", id: c.id, token: c.token }))).json();
+  assert.equal(o.ofertas[0].contacto, null, "sin contacto antes de aceptar");
+  const a = await (await sol.handler(post({ action: "accept", id: c.id, token: c.token, offerId: "of-1" }))).json();
+  assert.equal(a.ofertas[0].contacto.telefono, "+56911111111");
+  assert.equal((await sol.handler(post({ action: "accept", id: c.id, token: c.token, offerId: "of-1" }))).status, 409, "no se acepta dos veces");
+});
+
+test("solicitudes: comuna sin GPS, validaciones y límite por teléfono", async () => {
+  const base = { action: "create", vehicle: montero2015, diagnosis: {}, contact: { name: "Ana", phone: "+56988887777" }, device: "ffffeeee00001111" };
+  const r = await (await sol.handler(post({ ...base, comuna: "Ñuñoa" }))).json();
+  assert.ok(r.id);
+  assert.equal(tables.solicitudes[0].lat, -33.46);
+  assert.equal((await sol.handler(post({ ...base, comuna: "Atlántida" }))).status, 400, "comuna desconocida");
+  assert.equal((await sol.handler(post({ ...base, comuna: "Ñuñoa", contact: { name: "Ana", phone: "123" } }))).status, 400, "teléfono inválido");
+  assert.equal((await sol.handler(post({ ...base, location: { lat: 40.4, lng: -3.7 } }))).status, 400, "fuera de Chile");
+  await sol.handler(post({ ...base, comuna: "Ñuñoa" }));
+  await sol.handler(post({ ...base, comuna: "Ñuñoa" }));
+  for (const s of tables.solicitudes) { s.estado = "abierta"; s.expira = new Date(Date.now() + 3600_000).toISOString(); }
+  assert.equal((await sol.handler(post({ ...base, comuna: "Ñuñoa" }))).status, 429, "máximo 3 abiertas por teléfono");
+  const cancel = await (await sol.handler(post({ action: "cancel", id: r.id, token: "y".repeat(48) }))).json();
+  assert.equal(cancel.ok, false);
 });

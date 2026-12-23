@@ -76,6 +76,14 @@ data class PadronState(
     val vote: VoteResult? = null,
 )
 
+/** Una solicitud de cotización con su último estado conocido. */
+data class QuoteRequestView(
+    val record: cl.faro.data.QuoteRequestRecord,
+    val status: cl.faro.diagnosis.RequestStatus? = null,
+    val loading: Boolean = false,
+    val message: String = "",
+)
+
 /** Prueba guiada en curso o terminada. */
 data class GuidedRun(
     val test: GuidedTest,
@@ -132,7 +140,26 @@ data class UiState(
     val expert: cl.faro.diagnosis.ExpertOpinion? = null,
     val expertLoading: Boolean = false,
     val expertMessage: String = "",
+    // Adaptador y módulos
+    val adapterName: String = "",
+    val adapterFast: Boolean = false,              // OBDLink (STN): lectura de varios sensores por pedido
+    val readsPerSecond: Int = 0,
+    val canScanModules: Boolean = false,
+    val modules: List<cl.faro.obd.EcuModule>? = null,
+    val moduleScanDone: Int = 0,
+    val moduleScanTotal: Int = 0,
+    val moduleScanning: Boolean = false,
+    val modulesMessage: String = "",
+    val evapSupported: Boolean? = null,
+    val evapMessage: String = "",
+    // Cotizaciones de talleres
+    val quoteRequests: List<QuoteRequestView> = emptyList(),
+    val quoteSending: Boolean = false,
+    val quoteMessage: String = "",
 ) {
+    /** Solicitudes del auto activo, la más nueva primero. */
+    val activeQuotes: List<QuoteRequestView> get() = quoteRequests.filter { it.record.carId == activeCarId }.sortedByDescending { it.record.createdAt }
+
     val coverage: Coverage get() = Coverage.of(supportedPids)
     val activeCar: CarRecord? get() = cars.firstOrNull { it.id == activeCarId }
 
@@ -182,6 +209,7 @@ object MonitorManager {
                 profile = p, ranges = RangeProfileFactory.build(p), history = car.history,
                 settings = withCarSettings(s.loadSettings(), car), cloudEnabled = cloud.enabled,
                 cars = garage.cars, activeCarId = car.id,
+                quoteRequests = s.loadRequests().map { r -> QuoteRequestView(r) },
             )
         }
         // La lista de modelos se carga después de poner el perfil guardado en pantalla (antes podía perderse la carrocería)
@@ -606,7 +634,9 @@ object MonitorManager {
             }
             _state.update {
                 it.copy(vin = vin, protocol = elm.protocolDescription, supported = sensors + Sensor.BATTERY_VOLTAGE,
-                    supportedPids = pids, selfTests = null, selfTestsMessage = "", ecuInfo = null, permanentDtcs = emptyList())
+                    supportedPids = pids, selfTests = null, selfTestsMessage = "", ecuInfo = null, permanentDtcs = emptyList(),
+                    adapterName = elm.adapterName, adapterFast = elm.canBatch, canScanModules = elm.canScanModules,
+                    modules = null, modulesMessage = "", evapSupported = null, evapMessage = "")
             }
             readCodes(elm)
             message("Leyendo software del motor…")
@@ -619,6 +649,8 @@ object MonitorManager {
             var cycle = 0
             var failures = 0
             var slowIdx = 0
+            var readCount = 0L
+            var readWindow = 0L
             while (currentCoroutineContext().isActive) {
                 // pedidos puntuales (autodiagnóstico, etc.)
                 while (true) {
@@ -635,13 +667,21 @@ object MonitorManager {
                     slowIdx = (slowIdx + chunk.size) % maxOf(1, slow.size)
                     fast + chunk + (if (cycle % 8 == 0) listOf(Sensor.BATTERY_VOLTAGE) else emptyList())
                 }
-                for (s in toRead) {
-                    try {
-                        elm.readSensor(s)?.let { latest[s] = it }
-                        failures = 0
-                    } catch (e: ObdTimeoutException) {
-                        if (++failures >= 6) throw ObdException("El adaptador dejó de responder. ¿Se apagó el auto?")
+                // OBDLink (STN): varios sensores por pedido; ELM327: uno por uno
+                try {
+                    val got = elm.readMany(toRead)
+                    latest.putAll(got)
+                    failures = 0
+                    readCount += got.size
+                    val now = System.currentTimeMillis()
+                    if (readWindow == 0L) readWindow = now
+                    if (now - readWindow >= 3_000) {
+                        val rps = (readCount * 1000 / (now - readWindow)).toInt()
+                        _state.update { it.copy(readsPerSecond = rps, adapterFast = elm.canBatch) }
+                        readCount = 0; readWindow = now
                     }
+                } catch (e: ObdTimeoutException) {
+                    if (++failures >= 6) throw ObdException("El adaptador dejó de responder. ¿Se apagó el auto?")
                 }
                 if (guided == null && cycle % 120 == 60) readCodes(elm)
 
@@ -708,6 +748,78 @@ object MonitorManager {
         }
     }
 
+    // ---------------- Módulos (ABS, airbag, carrocería, transmisión…) ----------------
+
+    /** Busca todas las computadoras del auto y lee sus códigos (solo lectura). Tarda ~30–60 s. */
+    fun scanModules() {
+        val st = _state.value
+        if (st.phase != Phase.MONITORING || st.moduleScanning) return
+        if (!st.canScanModules) {
+            _state.update { it.copy(modulesMessage = "El escaneo de módulos funciona en autos con CAN de 11 bits (la mayoría 2008 en adelante). Tu auto usa otro protocolo.") }
+            return
+        }
+        _state.update { it.copy(moduleScanning = true, moduleScanDone = 0, moduleScanTotal = cl.faro.obd.Elm327.DEFAULT_SCAN_IDS.size, modulesMessage = "") }
+        requests.trySend { elm ->
+            try {
+                val list = elm.scanModules { done, total -> _state.update { it.copy(moduleScanDone = done, moduleScanTotal = total) } }
+                _state.update {
+                    it.copy(modules = list, modulesMessage = if (list.isEmpty())
+                        "Ningún módulo respondió al diagnóstico genérico. Prueba con el motor apagado y el contacto en ON; algunos autos protegen sus módulos detrás de un gateway." else "")
+                }
+            } catch (e: Exception) {
+                _state.update { it.copy(modulesMessage = "El escaneo se interrumpió: ${e.message ?: "error"}") }
+            } finally {
+                _state.update { it.copy(moduleScanning = false) }
+            }
+        }
+    }
+
+    /** Borra los códigos de un módulo (la persona ya confirmó) y los vuelve a leer. */
+    fun clearModuleCodes(m: cl.faro.obd.EcuModule) {
+        if (_state.value.phase != Phase.MONITORING) return
+        _state.update { it.copy(moduleScanning = true, modulesMessage = "") }
+        requests.trySend { elm ->
+            try {
+                val ok = elm.clearModuleCodes(m)
+                val fresh = elm.rereadModule(m)
+                _state.update { s ->
+                    s.copy(modules = s.modules?.map { if (it.requestId == m.requestId) fresh else it },
+                        modulesMessage = if (ok) "Códigos de ${m.displayName} borrados. Si la falla sigue, volverán a aparecer."
+                        else "${m.displayName} no aceptó el borrado (algunos módulos lo exigen con herramienta del fabricante).")
+                }
+            } finally {
+                _state.update { it.copy(moduleScanning = false) }
+            }
+        }
+    }
+
+    /** Borra los códigos del motor y apaga el check engine (modo 04). */
+    fun clearEngineCodes() {
+        if (_state.value.phase != Phase.MONITORING) return
+        requests.trySend { elm ->
+            val ok = elm.clearEngineCodes()
+            readCodes(elm)
+            _state.update { it.copy(modulesMessage = if (ok) "Check engine borrado. Los autodiagnósticos se reiniciaron: maneja 1–2 días para que vuelvan a completarse." else "El motor no aceptó el borrado (prueba con el motor apagado y contacto en ON).") }
+        }
+    }
+
+    /** Prueba de fugas EVAP (modo 08): primero se consulta si el auto la permite. */
+    fun checkEvap() {
+        if (_state.value.phase != Phase.MONITORING) return
+        requests.trySend { elm ->
+            val ok = elm.evapTestSupported()
+            _state.update { it.copy(evapSupported = ok, evapMessage = if (ok) "" else "Tu auto no permite pedir esta prueba desde un scanner genérico (es lo más común).") }
+        }
+    }
+
+    fun runEvap() {
+        if (_state.value.phase != Phase.MONITORING || _state.value.evapSupported != true) return
+        requests.trySend { elm ->
+            val ok = elm.runEvapTest()
+            _state.update { it.copy(evapMessage = if (ok) "El auto aceptó la prueba. El resultado aparece en unos minutos en Autodiagnóstico del auto (EVAP)." else "El auto no aceptó la prueba ahora (suele exigir motor frío, estanque entre 15 % y 85 % y motor apagado).") }
+        }
+    }
+
     fun startGuided(test: GuidedTest) {
         if (_state.value.phase != Phase.MONITORING) return
         synchronized(guidedSamples) { guidedSamples.clear() }
@@ -731,7 +843,7 @@ object MonitorManager {
             return
         }
         val input = AnalysisInput(snapshot, st.storedDtcs, st.pendingDtcs, st.monitor, st.profile, st.ranges, st.permanentDtcs)
-        val summary = cl.faro.diagnosis.ExpertSummary.build(input, st.analysis, st.selfTests, st.guidedResults, st.protocol)
+        val summary = cl.faro.diagnosis.ExpertSummary.build(input, st.analysis, st.selfTests, st.guidedResults, st.protocol, st.modules)
         val km = st.mileage(currentYear()).bestKm
         _state.update { it.copy(expertLoading = true, expertMessage = "") }
         scope.launch(Dispatchers.IO) {
@@ -742,6 +854,69 @@ object MonitorManager {
             } finally {
                 _state.update { it.copy(expertLoading = false) }
             }
+        }
+    }
+
+    // ---------------- Cotizaciones de talleres adheridos ----------------
+
+    /** Envía el diagnóstico a los talleres adheridos cercanos. lat/lng ya redondeados; si faltan, se usa la comuna. */
+    fun requestQuotes(name: String, phone: String, comuna: String, note: String, lat: Double?, lng: Double?) {
+        val st = _state.value
+        if (st.quoteSending) return
+        if (!cloud.enabled) { _state.update { it.copy(quoteMessage = "Necesitas el servidor de Faro activo.") }; return }
+        if (st.simulated) { _state.update { it.copy(quoteMessage = "En modo demo no se envían solicitudes a talleres reales.") }; return }
+        val car = activeRecord() ?: return
+        updateSettings { it.copy(contactName = name.trim(), contactPhone = phone.trim(), comuna = comuna.trim()) }
+        val payload = cl.faro.diagnosis.QuotePayload.build(st.analysis, st.storedDtcs, st.pendingDtcs, st.permanentDtcs, st.expert, st.modules)
+        val km = st.mileage(currentYear()).bestKm
+        _state.update { it.copy(quoteSending = true, quoteMessage = "") }
+        scope.launch(Dispatchers.IO) {
+            try {
+                val (created, error) = cloud.requestQuotes(car.profile, km, payload, note, name.trim(), phone.trim(), lat, lng, comuna.trim(), voterId())
+                if (created == null) { _state.update { it.copy(quoteMessage = error) }; return@launch }
+                val rec = cl.faro.data.QuoteRequestRecord(created.id, created.token, car.id, System.currentTimeMillis(), car.title(), created.expiresAt)
+                val list = _state.value.quoteRequests.map { it.record } + rec
+                store?.saveRequests(list)
+                _state.update { s -> s.copy(quoteRequests = s.quoteRequests + QuoteRequestView(rec), quoteMessage = "Solicitud enviada. Los talleres cercanos tienen 72 horas para cotizar.") }
+                refreshQuotes()
+            } finally {
+                _state.update { it.copy(quoteSending = false) }
+            }
+        }
+    }
+
+    private fun updateQuote(id: String, f: (QuoteRequestView) -> QuoteRequestView) =
+        _state.update { s -> s.copy(quoteRequests = s.quoteRequests.map { if (it.record.id == id) f(it) else it }) }
+
+    /** Actualiza las ofertas de las solicitudes del auto activo (al abrir la pantalla o al tocar "Actualizar"). */
+    fun refreshQuotes() {
+        if (!cloud.enabled) return
+        val list = _state.value.activeQuotes.take(5)
+        for (q in list) {
+            updateQuote(q.record.id) { it.copy(loading = true, message = "") }
+            scope.launch(Dispatchers.IO) {
+                val (status, error) = cloud.requestStatus(q.record.id, q.record.token)
+                updateQuote(q.record.id) { it.copy(loading = false, status = status ?: it.status, message = error) }
+            }
+        }
+    }
+
+    fun acceptOffer(requestId: String, offerId: String) {
+        val q = _state.value.quoteRequests.firstOrNull { it.record.id == requestId } ?: return
+        updateQuote(requestId) { it.copy(loading = true, message = "") }
+        scope.launch(Dispatchers.IO) {
+            val (status, error) = cloud.acceptOffer(q.record.id, q.record.token, offerId)
+            updateQuote(requestId) { it.copy(loading = false, status = status ?: it.status, message = error) }
+        }
+    }
+
+    fun cancelQuoteRequest(requestId: String) {
+        val q = _state.value.quoteRequests.firstOrNull { it.record.id == requestId } ?: return
+        updateQuote(requestId) { it.copy(loading = true) }
+        scope.launch(Dispatchers.IO) {
+            cloud.cancelRequest(q.record.id, q.record.token)
+            val (status, _) = cloud.requestStatus(q.record.id, q.record.token)
+            updateQuote(requestId) { it.copy(loading = false, status = status ?: it.status) }
         }
     }
 
