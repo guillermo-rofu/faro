@@ -1,4 +1,0 @@
--keepattributes *Annotation*, InnerClasses
--keep,includedescriptorclasses class cl.faro.**$$serializer { *; }
--keepclassmembers class cl.faro.** { *** Companion; }
--keepclasseswithmembers class cl.faro.** { kotlinx.serialization.KSerializer serializer(...); }
