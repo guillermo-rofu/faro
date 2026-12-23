@@ -1,5 +1,6 @@
 package cl.faro.ui.components
 
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -207,7 +208,15 @@ fun CarIllustration(
     style: cl.faro.vehicle.BodyStyle?,
     modifier: Modifier = Modifier,
     alert: Boolean = false,
+    zones: Set<cl.faro.diagnosis.CarZone> = emptySet(),
+    zoneColor: Color = cl.faro.ui.theme.Warn,
 ) {
+    // las zonas con problema laten suavemente para llamar la atención sin asustar
+    val pulse by androidx.compose.animation.core.rememberInfiniteTransition(label = "zonas").animateFloat(
+        initialValue = 0.25f, targetValue = 0.6f,
+        animationSpec = androidx.compose.animation.core.infiniteRepeatable(tween(1100), androidx.compose.animation.core.RepeatMode.Reverse),
+        label = "pulso",
+    )
     val g = remember(style) { cl.faro.vehicle.CarGeometry.of(style) }
     val paths = remember(g) {
         fun p(d: String) = PathParser().parsePathString(d).toPath()
@@ -233,10 +242,39 @@ fun CarIllustration(
             }
             drawRoundRect(cl.faro.ui.theme.Accent, Offset(g.lampX, g.lampY), Size(10f, 7f), CornerRadius(2f))
             drawPath(paths.third, cl.faro.ui.theme.Accent.copy(alpha = 0.85f), style = Stroke(3f, cap = StrokeCap.Round))
-            if (alert) {
+            if (alert && zones.isEmpty()) {
                 drawCircle(cl.faro.ui.theme.Warn.copy(alpha = 0.18f), 13f, Offset(g.alertX, g.alertY))
                 drawCircle(cl.faro.ui.theme.Warn, 5f, Offset(g.alertX, g.alertY))
             }
+            zones.forEach { z ->
+                if (z == cl.faro.diagnosis.CarZone.BRAKES) {
+                    listOf(g.wheel1, g.wheel2).forEach { x ->
+                        drawCircle(zoneColor.copy(alpha = pulse), g.wheelR + 7f, Offset(x, g.wheelY), style = Stroke(5f))
+                    }
+                } else {
+                    val c = zonePoint(g, z)
+                    drawCircle(zoneColor.copy(alpha = pulse * 0.6f), 17f, c)
+                    drawCircle(zoneColor, 6f, c)
+                }
+            }
         }
+    }
+}
+
+/** Dónde queda cada parte en el dibujo (el auto mira a la derecha: el faro es el frente). */
+private fun zonePoint(g: cl.faro.vehicle.CarGeometry, z: cl.faro.diagnosis.CarZone): Offset {
+    val span = g.wheel2 - g.wheel1
+    return when (z) {
+        cl.faro.diagnosis.CarZone.ENGINE -> Offset(g.alertX, g.alertY)
+        cl.faro.diagnosis.CarZone.COOLING -> Offset(g.lampX + 4f, g.lampY + 18f)
+        cl.faro.diagnosis.CarZone.BATTERY -> Offset(g.alertX - 22f, g.alertY - 6f)
+        cl.faro.diagnosis.CarZone.TURBO -> Offset(g.alertX - 30f, g.alertY + 12f)
+        cl.faro.diagnosis.CarZone.FUEL -> Offset(g.wheel1 + span * 0.3f, g.wheelY - 20f)
+        cl.faro.diagnosis.CarZone.TRANSMISSION -> Offset(g.wheel1 + span * 0.62f, g.wheelY - 18f)
+        cl.faro.diagnosis.CarZone.EXHAUST -> Offset(g.wheel1 - 34f, g.wheelY - 4f)
+        cl.faro.diagnosis.CarZone.AIRBAG -> Offset(g.wheel2 - 48f, g.wheelY - 56f)
+        cl.faro.diagnosis.CarZone.BODY -> Offset(g.wheel1 + span * 0.45f, g.wheelY - 50f)
+        cl.faro.diagnosis.CarZone.NETWORK -> Offset(g.wheel1 + span * 0.5f, g.wheelY - 32f)
+        cl.faro.diagnosis.CarZone.BRAKES -> Offset(g.wheel2, g.wheelY)
     }
 }

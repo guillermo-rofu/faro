@@ -62,6 +62,23 @@ import java.util.Calendar
 
 enum class Phase { IDLE, CONNECTING, MONITORING, ERROR }
 
+enum class StepStatus { PENDING, ACTIVE, DONE, SKIPPED }
+
+/** Un paso de la revisión, contado en simple ("Buscando avisos de falla…") con su resultado. */
+data class ScanStep(val id: String, val label: String, val status: StepStatus = StepStatus.PENDING, val detail: String = "")
+
+object ScanSteps {
+    fun initial() = listOf(
+        ScanStep("connect", "Conectando con tu escáner"),
+        ScanStep("adapter", "Conociendo tu escáner"),
+        ScanStep("sensors", "Viendo qué sensores tiene tu auto"),
+        ScanStep("vin", "Leyendo la identidad del auto"),
+        ScanStep("codes", "Buscando avisos de falla en el motor"),
+        ScanStep("km", "Buscando el kilometraje"),
+        ScanStep("live", "Midiendo el motor en vivo"),
+    )
+}
+
 /** Flujo "foto del padrón": lectura → versiones del catálogo → elección → voto. */
 data class PadronState(
     val reading: Boolean = false,
@@ -152,6 +169,10 @@ data class UiState(
     val modulesMessage: String = "",
     val evapSupported: Boolean? = null,
     val evapMessage: String = "",
+    /** Kilometraje encontrado en el auto (OBD estándar, UDS o módulo de la marca). */
+    val odometer: cl.faro.obd.OdometerReading? = null,
+    /** Pasos de la conexión, contados en simple mientras Faro revisa el auto. */
+    val scanSteps: List<ScanStep> = emptyList(),
     // Cotizaciones de talleres
     val quoteRequests: List<QuoteRequestView> = emptyList(),
     val quoteSending: Boolean = false,
@@ -164,8 +185,10 @@ data class UiState(
     val activeCar: CarRecord? get() = cars.firstOrNull { it.id == activeCarId }
 
     /** Kilometraje: computador del motor (PID A6) si existe; si no, el del tablero ingresado por el usuario. */
-    fun mileage(currentYear: Int): MileageReport =
-        MileageCheck.evaluate(live[Sensor.ODOMETER], settings.dashboardKm, profile.year, currentYear)
+    fun mileage(currentYear: Int): MileageReport {
+        val odo = odometer ?: live[Sensor.ODOMETER]?.let { cl.faro.obd.OdometerReading(it.toInt(), "Computador del motor (OBD estándar)") }
+        return MileageCheck.evaluate(odo?.km?.toDouble(), settings.dashboardKm, profile.year, currentYear, odo?.source ?: "Computador del motor")
+    }
 }
 
 /**
@@ -614,18 +637,27 @@ object MonitorManager {
                 simulated = t.isSimulated, live = emptyMap(), trends = emptyMap(), analysis = null,
                 storedDtcs = emptyList(), pendingDtcs = emptyList(), monitor = null, askWhichCar = false, guided = null,
                 guidedResults = emptyMap(), expert = null, expertMessage = "",
+                odometer = null, scanSteps = ScanSteps.initial(),
             )
         }
         try {
+            step("connect", StepStatus.ACTIVE)
             t.connect()
+            step("connect", StepStatus.DONE)
             val elm = Elm327(t)
             message("Inicializando adaptador ELM327…")
+            step("adapter", StepStatus.ACTIVE)
             elm.initialize()
+            step("adapter", StepStatus.DONE, elm.adapterName.ifBlank { "Escáner ELM327" } + if (elm.canBatch) " · lectura rápida" else "")
             message("Detectando sensores disponibles…")
+            step("sensors", StepStatus.ACTIVE)
             val pids = elm.supportedPids()
             val sensors = Sensor.entries.filter { it.pid > 0 && it.pid in pids }
+            step("sensors", StepStatus.DONE, "Tu auto entrega ${sensors.size} datos")
             message("Leyendo VIN…")
+            step("vin", StepStatus.ACTIVE)
             val vin = runCatching { elm.readVin() }.getOrNull()
+            step("vin", if (vin != null) StepStatus.DONE else StepStatus.SKIPPED, if (vin != null) "Lo reconocimos" else "No la entregó; usamos la ficha que tienes")
             if (vin != null) onVin(vin)
             else if (!t.isSimulated) {
                 // Sin VIN no sabemos qué auto es: si hay dudas, se pregunta en vez de usar la ficha de otro
@@ -638,9 +670,19 @@ object MonitorManager {
                     adapterName = elm.adapterName, adapterFast = elm.canBatch, canScanModules = elm.canScanModules,
                     modules = null, modulesMessage = "", evapSupported = null, evapMessage = "")
             }
+            step("codes", StepStatus.ACTIVE)
             readCodes(elm)
+            val nCodes = _state.value.let { (it.storedDtcs + it.pendingDtcs + it.permanentDtcs).distinct().size }
+            step("codes", StepStatus.DONE, if (nCodes == 0) "Ningún aviso guardado" else "$nCodes ${if (nCodes == 1) "aviso" else "avisos"} guardados")
+            message("Buscando el kilometraje…")
+            step("km", StepStatus.ACTIVE)
+            val odo = runCatching { elm.readOdometer(pids, _state.value.profile.make) }.getOrNull()
+            _state.update { it.copy(odometer = odo) }
+            step("km", if (odo != null) StepStatus.DONE else StepStatus.SKIPPED,
+                odo?.let { "${cl.faro.purchase.MileageCheck.fmt(it.km)} km · ${it.source}" } ?: "Tu auto no lo entrega; puedes anotar el del tablero")
             message("Leyendo software del motor…")
             val ecu = runCatching { elm.readEcuInfo() }.getOrNull()
+            step("live", StepStatus.ACTIVE)
             _state.update { it.copy(ecuInfo = ecu, phase = Phase.MONITORING, message = "Monitoreando en vivo") }
 
             val fast = sensors.filter { it.fast }
@@ -947,6 +989,10 @@ object MonitorManager {
 
     private fun message(m: String) = _state.update { it.copy(message = m) }
 
+    private fun step(id: String, status: StepStatus, detail: String = "") = _state.update { st ->
+        st.copy(scanSteps = st.scanSteps.map { if (it.id == id) it.copy(status = status, detail = detail.ifBlank { it.detail }) else it })
+    }
+
     private fun analyze() {
         val snapshot = synchronized(samples) { samples.toList() }
         if (snapshot.isEmpty()) return
@@ -954,6 +1000,7 @@ object MonitorManager {
         val input = AnalysisInput(snapshot, st.storedDtcs, st.pendingDtcs, st.monitor, st.profile, st.ranges, st.permanentDtcs, st.selfTests.orEmpty(), trendPoints(st.history))
         val result = DiagnosisEngine.analyze(input, System.currentTimeMillis(), currentYear(), st.prices)
         _state.update { it.copy(analysis = result) }
+        if (st.scanSteps.any { it.id == "live" && it.status == StepStatus.ACTIVE }) step("live", StepStatus.DONE, "Primer análisis listo")
         saveHistory(result, input, force = false)
         pricesForAnalysis(result)
     }

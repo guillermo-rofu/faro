@@ -98,6 +98,9 @@ object PlainLanguage {
         "MAP" to "sensor de presión", "circuito" to "cableado",
     )
 
+    /** Frase simple y por qué importa de un hallazgo conocido, o null. */
+    fun known(id: String): Pair<String, String>? = TEXTS[id]?.let { it.title to it.why }
+
     fun simplify(text: String): String = JARGON.fold(text) { acc, (tech, plain) -> acc.replace(tech, plain) }
 
     fun urgencyOf(f: Finding): Urgency = when {

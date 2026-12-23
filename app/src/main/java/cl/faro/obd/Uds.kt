@@ -94,6 +94,27 @@ object Uds {
         return txt.takeIf { it.length >= 2 }
     }
 
+    /** Bytes de datos de una respuesta positiva a 22 (62 hi lo …), o null. */
+    fun parseDidBytes(b: IntArray, did: Int): IntArray? {
+        val hi = did shr 8; val lo = did and 0xFF
+        val i = (0 until b.size - 2).firstOrNull { b[it] == 0x62 && b[it + 1] == hi && b[it + 2] == lo } ?: return null
+        return b.copyOfRange(i + 3, b.size).takeIf { it.isNotEmpty() }
+    }
+
+    /**
+     * Odómetro desde una respuesta UDS. F4A6 = PID A6 pedido por UDS (4 bytes, décimas de km).
+     * DD01 = odómetro de Ford/Mazda (3 bytes, km). Descarta valores imposibles.
+     */
+    fun parseOdometer(b: IntArray, did: Int): Int? {
+        val d = parseDidBytes(b, did) ?: return null
+        val km = when (did) {
+            0xF4A6 -> if (d.size >= 4) ((d[0].toLong() shl 24) or (d[1].toLong() shl 16) or (d[2].toLong() shl 8) or d[3].toLong()) / 10.0 else return null
+            0xDD01 -> if (d.size >= 3) ((d[0] shl 16) or (d[1] shl 8) or d[2]).toDouble() else return null
+            else -> return null
+        }
+        return km.toInt().takeIf { it in 1..2_000_000 }
+    }
+
     /** Dos bytes SAE J2012 → P/C/B/U + 4 caracteres. */
     fun code(hi: Int, lo: Int): String {
         val letter = "PCBU"[(hi shr 6) and 0x03]
@@ -165,3 +186,6 @@ object Uds {
         return if (kind != null) "Módulo de $kind (%03X)".format(req) else "Módulo %03X".format(req)
     }
 }
+
+/** Kilometraje leído del auto y de qué computador salió. */
+data class OdometerReading(val km: Int, val source: String)

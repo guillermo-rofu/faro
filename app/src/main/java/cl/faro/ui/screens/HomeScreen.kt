@@ -21,6 +21,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -56,39 +60,50 @@ import kotlin.math.roundToInt
 @Composable
 fun HomeScreen(state: UiState, onConnect: () -> Unit, onStop: () -> Unit, onOpenDiagnosis: () -> Unit) {
     val a = state.analysis
+    val story = rememberStory(state)
+    var showTech by rememberSaveable { mutableStateOf(false) }
+    val scanning = state.phase == Phase.CONNECTING || (state.phase == Phase.MONITORING && a == null)
     LazyColumn(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item { Header(state, onConnect, onStop) }
         if (state.askWhichCar) item { WhichCarBanner(state) }
-        item {
-            CarIllustration(
-                cl.faro.vehicle.BodyStyle.fromCode(state.profile.bodyStyle),
-                Modifier.fillMaxWidth().height(110.dp),
-                alert = a?.findings?.any { it.finding.severity >= Severity.WATCH } == true,
-            )
+        if (scanning && state.scanSteps.isNotEmpty()) item { ScanCompanionCard(state) }
+        if (story == null && !scanning) item { WelcomeCard(state, onConnect) }
+        if (story != null) {
+            item { TrafficLightCard(state, story) }
+            item { StoryCard(state, story, onQuote = onOpenDiagnosis) }
         }
-        item { GaugeCard(state) }
-        if (a != null) item { PlainCard(a) }
-        item { NextRepairCard(a) }
+        if (state.history.isNotEmpty()) item { HistoryStoryCard(state) }
         if (a != null) {
-            item { SystemsCard(a) }
-            val future = a.findings.filter { it.finding.kind == FindingKind.TREND || it.finding.id.startsWith("selftest_near") }
-            if (future.isNotEmpty()) item { FutureCard(future) }
-            val relevant = a.findings.filter { it.finding.severity >= Severity.WATCH }.take(3)
-            if (relevant.isNotEmpty()) item {
-                SectionCard(title = "Hallazgos principales") {
-                    relevant.forEach { pf ->
-                        Row(
-                            Modifier.fillMaxWidth().clickable(onClick = onOpenDiagnosis).padding(vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            SeverityPill(pf.finding.severity)
-                            Spacer(Modifier.width(10.dp))
-                            Text(pf.finding.title, Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = TextMuted)
+            item { TechnicalToggle(showTech) { showTech = !showTech } }
+            item {
+                AnimatedSection(showTech) {
+                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        GaugeCard(state)
+                        PlainCard(a)
+                        NextRepairCard(a)
+                        SystemsCard(a)
+                        val future = a.findings.filter { it.finding.kind == FindingKind.TREND || it.finding.id.startsWith("selftest_near") }
+                        if (future.isNotEmpty()) FutureCard(future)
+                        val relevant = a.findings.filter { it.finding.severity >= Severity.WATCH }.take(3)
+                        if (relevant.isNotEmpty()) {
+                            SectionCard(title = "Hallazgos principales") {
+                                relevant.forEach { pf ->
+                                    Row(
+                                        Modifier.fillMaxWidth().clickable(onClick = onOpenDiagnosis).padding(vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        SeverityPill(pf.finding.severity)
+                                        Spacer(Modifier.width(10.dp))
+                                        Text(pf.finding.title, Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                        Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = TextMuted)
+                                    }
+                                }
+                            }
                         }
+                        OutlinedButton(onClick = onOpenDiagnosis, modifier = Modifier.fillMaxWidth()) { Text("Ir al diagnóstico completo") }
                     }
                 }
             }

@@ -116,6 +116,10 @@ private val typography = base.copy(
     titleLarge = base.titleLarge.copy(fontWeight = FontWeight.SemiBold),
     titleMedium = base.titleMedium.copy(fontWeight = FontWeight.SemiBold),
     labelSmall = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.6.sp),
+    // textos de lectura un poco más grandes y aireados: el relato tiene que leerse sin esfuerzo
+    headlineSmall = base.headlineSmall.copy(fontWeight = FontWeight.Bold, fontSize = 23.sp, lineHeight = 30.sp),
+    bodyLarge = base.bodyLarge.copy(fontSize = 17.sp, lineHeight = 25.sp),
+    bodyMedium = base.bodyMedium.copy(fontSize = 15.sp, lineHeight = 21.sp),
 )
 
 @Composable

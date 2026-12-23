@@ -337,6 +337,12 @@ class CloudClient(private val baseUrl: String, private val anonKey: String) {
                     if (id.isBlank() || verdict !in setOf("confirma", "descarta", "duda")) null
                     else cl.faro.diagnosis.PatternReview(id, verdict, o.str("reason"))
                 } ?: emptyList(),
+                story = (res["story"] as? JsonObject)?.let { o ->
+                    cl.faro.diagnosis.ExpertStory(
+                        headline = o.str("headline"), noticed = o.str("noticed"), meaning = o.str("meaning"),
+                        risk = o.str("risk"), advice = o.str("advice"), light = o.str("light").ifBlank { "amarillo" },
+                    ).takeIf { it.headline.isNotBlank() && it.noticed.isNotBlank() }
+                },
             )
         }
 

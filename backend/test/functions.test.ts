@@ -640,4 +640,22 @@ test("mecánico experto: recibe patrones cruzados y puntaje integral, y devuelve
     { id: "rail_no_build", verdict: "confirma", reason: "14 MPa en ralentí y 19 MPa con carga." },
     { id: "trend_battery", verdict: "duda", reason: "Sin datos de reposo." },
   ]);
+  assert.equal(r.story, null, "sin relato válido no se inventa uno");
+});
+
+test("mecánico experto: pide el relato para el dueño y lo devuelve saneado", async () => {
+  geminiReply = JSON.stringify({
+    summary: "Filtro de petróleo sucio.", overall: "regular", confidence: "media", hypotheses: [],
+    story: {
+      headline: "Tu Montero anda, pero conviene revisar el filtro de petróleo.",
+      noticed: "Mientras manejabas, notamos que la bomba de petróleo se esfuerza de más.",
+      meaning: "Es como tomar un jugo espeso con una bombilla delgada.",
+      risk: "Puede perder fuerza en subidas.", advice: "Cambia el filtro en 2 o 3 semanas ($25.000–$45.000).", light: "morado",
+    },
+  });
+  const r = await (await expert.handler(post({ vehicle: montero2015, km: 182000, summary: sessionSummary }))).json();
+  const prompt = seenBodies.filter((b) => b.includes("maestro mecánico")).at(-1) ?? "";
+  assert.ok(prompt.includes("Cero siglas") && prompt.includes("headline"));
+  assert.equal(r.story.headline, "Tu Montero anda, pero conviene revisar el filtro de petróleo.");
+  assert.equal(r.story.light, "amarillo", "color desconocido → amarillo");
 });

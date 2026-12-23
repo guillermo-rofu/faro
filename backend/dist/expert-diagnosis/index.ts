@@ -525,6 +525,7 @@ export interface ExpertOpinion {
   hypotheses: Hypothesis[]; normalForModel: string[]; checks: string[]; suggestedTests: string[]; dataGaps: string[];
   model: string;
   patternReview: PatternReview[];
+  story: Story | null;
 }
 export interface PatternReview { id: string; verdict: (typeof VERDICTS)[number]; reason: string }
 
@@ -608,13 +609,19 @@ CÓMO RAZONAR:
 - "suggested_tests": SOLO de esta lista (pruebas guiadas de la app): ${GUIDED.join(", ")}.
 - Revisa cada hallazgo marcado PATTERN, TREND o SELF_TEST (los que tienen id entre paréntesis): en "pattern_review" di si lo "confirma", lo "descarta" (falsa alarma, explica por qué con los datos) o tienes "duda". La nota la calcula el teléfono; tú no la cambias, la comentas.
 - Español de Chile, claro, sin jerga innecesaria; frases cortas.
+- "story" es para el DUEÑO, que no sabe nada de mecánica: cuéntale como un mecánico de confianza a un amigo, en 5 partes. Cero siglas (nada de MAF, EGR, O2, DTC, PID, ECU, MPa, LTFT) y sin números técnicos salvo pesos chilenos, kilómetros o días. Usa UNA comparación de la vida diaria en "meaning". Tutea. Cada campo, 1 a 3 frases.
+  · "headline": cómo está el auto en una frase. · "noticed": qué notamos ("Mientras manejabas, notamos que…"). · "meaning": qué significa, con la comparación y la causa más probable ("6 de cada 10 casos…"). · "risk": qué pasa si no hace nada. · "advice": qué hacer y cuándo (hoy / próximas semanas / próxima mantención) y, si lo sabes, cuánto cuesta en CLP.
+  · "light": "rojo" solo si no debería manejarlo; "amarillo" si debe ir al taller en semanas; "verde" si está bien.
 
 Responde SOLO con JSON con esta forma exacta (máximo 5 hipótesis, ordenadas de más a menos probable):
 {"summary":"<2-3 frases>","overall":"bueno|regular|malo","confidence":"alta|media|baja",
 "hypotheses":[{"title":"<falla probable>","system":"<${SYSTEMS.join("|")}>","probability":0.0,"severity":"<${SEVERITIES.join("|")}>","urgency":"<${URGENCY.join("|")}>","evidence":["<dato que la apoya, con números>"],"against":["<dato que la contradice>"],"confirm":["<prueba concreta>"],"repair_keys":["<clave>"]}],
 "normal_for_model":["<...>"],"checks":["<revisión física recomendada>"],"suggested_tests":["<id>"],"data_gaps":["<...>"],
-"pattern_review":[{"id":"<id del hallazgo>","verdict":"confirma|descarta|duda","reason":"<1 frase con datos>"}]}`;
+"pattern_review":[{"id":"<id del hallazgo>","verdict":"confirma|descarta|duda","reason":"<1 frase con datos>"}],
+"story":{"headline":"<…>","noticed":"<…>","meaning":"<…>","risk":"<…>","advice":"<…>","light":"verde|amarillo|rojo"}}`;
 }
+
+export interface Story { headline: string; noticed: string; meaning: string; risk: string; advice: string; light: "verde" | "amarillo" | "rojo" }
 
 const pick = <T extends string>(v: unknown, allowed: readonly T[], fallback: T): T => {
   const s = str(v, 30);
@@ -650,7 +657,17 @@ export function parseOpinion(o: Obj, model: string): ExpertOpinion {
       const x = (r ?? {}) as Obj;
       return { id: str(x.id, 40), verdict: pick(x.verdict, VERDICTS, "duda"), reason: str(x.reason, 200) };
     }).filter((r) => /^[a-z0-9_]+$/.test(r.id)),
+    story: parseStory(o.story),
   };
+}
+
+function parseStory(v: unknown): Story | null {
+  const x = (v ?? {}) as Obj;
+  const story: Story = {
+    headline: str(x.headline, 200), noticed: str(x.noticed, 400), meaning: str(x.meaning, 500),
+    risk: str(x.risk, 300), advice: str(x.advice, 400), light: pick(x.light, ["verde", "amarillo", "rojo"] as const, "amarillo"),
+  };
+  return story.headline && story.noticed ? story : null;
 }
 
 export async function handler(req: Request): Promise<Response> {

@@ -40,6 +40,8 @@ data class ExpertOpinion(
     val model: String,
     val createdAt: Long,
     val patternReview: List<PatternReview> = emptyList(),
+    /** El diagnóstico contado en palabras simples para el dueño. */
+    val story: ExpertStory? = null,
 )
 
 /**

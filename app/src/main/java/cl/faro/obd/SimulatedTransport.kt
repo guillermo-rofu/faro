@@ -73,6 +73,7 @@ class SimulatedTransport(
                 val txt = when (did) { 0xF197 -> ecu.name; 0xF187 -> "SIM-%03X-001".format(header); else -> null }
                 if (txt == null) "7F 22 31\r\r" else "62 %02X %02X %s\r\r".format(did shr 8, did and 0xFF, hex(*txt.map { it.code }.toIntArray()))
             }
+            cmd == "22F4A6" && header == 0x7E0 -> "62 F4 A6 00 1B D2 AD\r\r"   // 182.340,5 km
             cmd == "1902FF" -> if (ecu.kwp) "7F 19 11\r\r" else "59 02 FF " + ecu.dtcs.joinToString(" ") { hex(*it) } + "\r\r"
             cmd == "1802FF00" -> if (!ecu.kwp) "7F 18 11\r\r" else "58 %02X ".format(ecu.dtcs.size) + ecu.dtcs.joinToString(" ") { hex(*it) } + "\r\r"
             cmd == "14FFFFFF" || cmd == "14FF00" -> { ecu.dtcs.clear(); "54\r\r" }

@@ -224,6 +224,40 @@ class Elm327(private val transport: ObdTransport) {
         }
     }
 
+    /**
+     * Busca el kilometraje en todos los lugares que conocemos, solo con lectura:
+     * 1) PID A6 del modo 01 (estándar desde 2019, pocos autos); 2) el mismo dato por UDS (DID F4A6) en el motor;
+     * 3) Ford/Mazda: DID DD01 en el motor, el tablero (720) y la carrocería (726).
+     */
+    suspend fun readOdometer(supported: Set<Int>, make: String): OdometerReading? {
+        if (0xA6 in supported) {
+            runCatching { readSensor(Sensor.ODOMETER) }.getOrNull()?.takeIf { it > 0 }?.let {
+                return OdometerReading(it.toInt(), "Computador del motor (OBD estándar)")
+            }
+        }
+        if (!canScanModules) return null
+        val m = make.uppercase()
+        val tries = buildList {
+            add(Triple(0x7E0, 0xF4A6, "Computador del motor (UDS)"))
+            if ("FORD" in m || "MAZDA" in m) {
+                add(Triple(0x720, 0xDD01, "Tablero (Ford/Mazda)"))
+                add(Triple(0x726, 0xDD01, "Módulo de carrocería (Ford/Mazda)"))
+                add(Triple(0x7E0, 0xDD01, "Computador del motor (Ford/Mazda)"))
+            }
+        }
+        try {
+            for (cmd in listOf("ATH0", "ATAT0", "ATST 64", "ATFCSD 300000", "ATFCSM 1")) runCatching { transport.send(cmd, 1_000) }
+            for ((req, did, source) in tries) {
+                target(req, req + 8)
+                val raw = sendPatient("22%04X".format(did), 0x22)
+                Uds.parseOdometer(ElmParser.allBytes(raw), did)?.let { return OdometerReading(it, source) }
+            }
+        } finally {
+            restoreObd()
+        }
+        return null
+    }
+
     /** Vuelve al modo OBD normal (pedidos funcionales a 7DF, filtros automáticos). */
     private suspend fun restoreObd() {
         for (cmd in listOf("ATFCSM 0", "ATCRA", "ATSH 7DF", "ATST 32", "ATAT1")) runCatching { transport.send(cmd, 1_000) }

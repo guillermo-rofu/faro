@@ -1,8 +1,11 @@
-# Faro · v0.10
+# Faro · v0.11
 
 **Tu auto, sin secretos.** Faro es una app Android que se conecta a un escáner OBD2 Bluetooth (KW905, OBDLink MX+ u otro ELM327). Entrega un diagnóstico predictivo, costos en pesos chilenos y conecta al dueño con talleres.
 
 ## Qué hace
+- **Te lo cuenta en simple:** semáforo (todo bien / revisar pronto / ve al taller hoy), dibujo del auto con la parte afectada iluminada y un relato como el de un mecánico de confianza (qué notamos, qué significa, qué pasa si no haces nada y qué te recomendamos). El detalle técnico queda plegado para quien lo quiera.
+- **Historia del auto:** cómo viene su nota y qué cambió entre chequeos (batería, mezcla, temperatura, avisos que se repiten).
+- **Kilometraje:** lo busca en el computador del motor (OBD estándar y UDS) y, en Ford y Mazda, en el tablero.
 - **Lectura en vivo** de los sensores del motor. Con OBDLink (chip STN) lee varios sensores por consulta (lectura rápida).
 - **Códigos de falla** del motor (actuales, pendientes y permanentes) y **escaneo de los demás módulos**: ABS, airbag, carrocería y transmisión (códigos B/C/U/P, solo lectura).
 - **Diagnóstico sin códigos:** reglas, patrones cruzados entre sensores, tendencias en el tiempo y puntaje de salud 0–100 por sistema.
@@ -21,7 +24,7 @@
 | `backend/` | Supabase: migraciones SQL, Edge Functions, pruebas y `dist/` listo para pegar en el panel |
 | `docs/` | Portal web para talleres (HTML + JS) |
 | `brand/` | Logo e íconos de Faro |
-| `guias/` | Paso a paso de instalación. El vigente es `guias/PASO-A-PASO-v0.10.md`; las versiones anteriores están en `guias/anteriores/` |
+| `guias/` | Paso a paso de instalación. El vigente es `guias/PASO-A-PASO-v0.11.md`; las versiones anteriores están en `guias/anteriores/` |
 | `.github/workflows/` | `build.yml` compila el APK y corre las pruebas; `keepalive.yml` evita que Supabase se pause |
 
 ## Instalar la app

@@ -219,15 +219,16 @@ fun VehicleScreen(state: UiState) {
             }
         }
         item {
-            val ecuKm = state.live[Sensor.ODOMETER]
+            val odo = state.odometer ?: state.live[Sensor.ODOMETER]?.let { cl.faro.obd.OdometerReading(it.toInt(), "Computador del motor (OBD estándar)") }
             var dash by rememberSaveable(state.settings.dashboardKm) { mutableStateOf(state.settings.dashboardKm?.toString() ?: "") }
             SectionCard(title = "Kilometraje") {
-                if (ecuKm != null) {
-                    Text("Computador del motor: ${MileageCheck.fmt(ecuKm.toInt())} km", color = Ok, style = MaterialTheme.typography.bodyMedium)
+                if (odo != null) {
+                    Text("${MileageCheck.fmt(odo.km)} km", color = Ok, style = MaterialTheme.typography.titleMedium)
+                    Text("Leído de: ${odo.source}", style = MaterialTheme.typography.bodySmall, color = TextMuted)
                 } else {
                     Text(
-                        if (state.live.isEmpty()) "Conecta el escáner para intentar leer el odómetro del computador (disponible en muchos autos 2019+)."
-                        else "Este auto no entrega el odómetro por OBD2; ingresa el del tablero.",
+                        if (state.live.isEmpty()) "Al conectar, Faro busca el kilometraje en el computador del motor (OBD estándar y UDS) y, en Ford y Mazda, también en el tablero."
+                        else "Tu auto no entregó el kilometraje por diagnóstico; ingresa el del tablero para verificarlo.",
                         style = MaterialTheme.typography.bodySmall, color = TextMuted,
                     )
                 }

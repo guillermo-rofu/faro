@@ -19,15 +19,15 @@ object MileageCheck {
     /** Supuesto de uso promedio en Chile para estimar kilometraje cuando no hay dato (ajustable). */
     const val TYPICAL_KM_PER_YEAR = 15_000
 
-    fun evaluate(ecuKm: Double?, dashboardKm: Int?, year: Int, currentYear: Int): MileageReport {
+    fun evaluate(ecuKm: Double?, dashboardKm: Int?, year: Int, currentYear: Int, ecuSource: String = "Computador del motor"): MileageReport {
         val ecu = ecuKm?.takeIf { it > 0 }?.toInt()
         val flags = mutableListOf<MileageFlag>()
         val age = if (year > 0) (currentYear - year).coerceAtLeast(0) else null
 
         if (ecu == null) {
             flags += MileageFlag(
-                Severity.INFO, "El auto no entrega el odómetro por OBD2",
-                "Es habitual en autos no norteamericanos o anteriores a 2019. Se usa el kilometraje del tablero.",
+                Severity.INFO, "El auto no entregó su kilometraje",
+                "Buscamos en el computador del motor por OBD estándar y por UDS (y en el tablero, en Ford y Mazda). Muchas marcas lo guardan en un formato propio; se usa el kilometraje del tablero.",
             )
         }
         if (ecu != null && dashboardKm != null) {
@@ -35,10 +35,10 @@ object MileageCheck {
             if (diff > maxOf(500, (ecu * 0.03).toInt())) {
                 flags += MileageFlag(
                     Severity.CRITICAL, "El kilometraje del tablero NO coincide con el del computador",
-                    "Tablero: ${fmt(dashboardKm)} km · Computador del motor: ${fmt(ecu)} km. Puede indicar odómetro adulterado o tablero cambiado. Exige explicación y documentos.",
+                    "Tablero: ${fmt(dashboardKm)} km · $ecuSource: ${fmt(ecu)} km. Puede indicar odómetro adulterado o tablero cambiado. Exige explicación y documentos.",
                 )
             } else {
-                flags += MileageFlag(Severity.INFO, "Kilometraje verificado", "El tablero coincide con el computador del motor (${fmt(ecu)} km).")
+                flags += MileageFlag(Severity.INFO, "Kilometraje verificado", "El tablero coincide con lo que guarda el auto: $ecuSource, ${fmt(ecu)} km.")
             }
         }
         val best = ecu ?: dashboardKm
@@ -61,7 +61,7 @@ object MileageCheck {
             dashboardKm = dashboardKm,
             bestKm = best,
             source = when {
-                ecu != null -> "Computador del motor"
+                ecu != null -> ecuSource
                 dashboardKm != null -> "Tablero (ingresado)"
                 else -> "Desconocido"
             },
