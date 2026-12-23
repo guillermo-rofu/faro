@@ -29,7 +29,21 @@ android {
         buildConfigField("String", "SUPABASE_ANON_KEY", "\"${localProps.getProperty("supabase.anonKey", "")}\"")
     }
 
+    // Firma fija para las versiones de prueba: así cada APK nuevo de GitHub Actions se instala
+    // encima del anterior sin borrar los datos. (La publicación en Play Store usará otra llave, secreta.)
+    signingConfigs {
+        getByName("debug") {
+            storeFile = file("faro-debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
+
     buildTypes {
+        debug {
+            signingConfig = signingConfigs.getByName("debug")
+        }
         release {
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
