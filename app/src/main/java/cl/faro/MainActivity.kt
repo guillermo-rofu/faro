@@ -139,4 +139,10 @@ fun AppRoot() {
         }
     }
     if (showConnect) ConnectSheet(onDismiss = { showConnect = false })
+    if (cl.faro.ui.screens.MasterSession.open) {
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = { cl.faro.ui.screens.MasterSession.open = false },
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+        ) { cl.faro.ui.screens.MasterScreen() }
+    }
 }

@@ -26,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.foundation.clickable
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -326,6 +327,17 @@ fun VehicleScreen(state: UiState) {
                     }
                 }
             }
+        }
+        item {
+            // Siete toques seguidos en la versión abren el modo maestro (solo sirve con la cuenta del dueño).
+            Text(
+                "Faro ${cl.faro.BuildConfig.VERSION_NAME}",
+                style = MaterialTheme.typography.bodySmall, color = TextMuted,
+                modifier = Modifier.fillMaxWidth().clickable(
+                    interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null,
+                ) { cl.faro.ui.screens.MasterSession.tap() }.padding(vertical = 12.dp),
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            )
         }
         item { Spacer(Modifier.height(8.dp)) }
     }

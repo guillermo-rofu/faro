@@ -80,6 +80,8 @@
 .kv div b { font-size: var(--step-0); }
 #tmap { height: 320px; border-radius: var(--r-lg); border: 1px solid var(--line); margin-bottom: 1rem; }
 .leaflet-container { background: var(--surface-2); font: inherit; }
+/* en tema oscuro, el mapa claro de OpenStreetMap se oscurece con un filtro */
+[data-theme="dark"] .osm-tiles { filter: invert(1) hue-rotate(180deg) brightness(.9) contrast(.9) saturate(.6); }
 .row-actions { display: flex; gap: .4rem; justify-content: flex-end; flex-wrap: wrap; }
 .backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, .45); z-index: 1900; }
 .offer-best { box-shadow: inset 3px 0 0 var(--ok); }

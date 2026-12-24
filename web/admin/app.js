@@ -451,8 +451,8 @@ async function viewTalleres() {
   if (!filtroTal) { pendientes = rows.filter((t) => t.estado === "pendiente").length; document.querySelector('.side nav a[href="#/talleres"]').innerHTML = `${icon("tool")}Talleres${pendientes ? `<span class="n">${pendientes}</span>` : ""}`; }
   if (window.L && rows.some((t) => t.lat)) {
     const map = L.map("tmap", { scrollWheelZoom: false });
-    const dark = document.documentElement.dataset.theme === "dark";
-    L.tileLayer(`https://{s}.basemaps.cartocdn.com/${dark ? "dark_all" : "rastertiles/voyager"}/{z}/{x}/{y}{r}.png`, { maxZoom: 19, subdomains: "abcd", attribution: "© OpenStreetMap, © CARTO" }).addTo(map);
+    const t = window.FARO_CONFIG?.mapTiles || { url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png", attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' };
+    L.tileLayer(t.url, { maxZoom: 19, attribution: t.attribution, className: "osm-tiles" }).addTo(map);
     const pts = [];
     for (const t of rows) if (t.lat) {
       const c = { aprobado: "#3DD68C", pendiente: "#F5B544", suspendido: "#FF6B78" }[t.estado];

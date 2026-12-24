@@ -288,10 +288,10 @@ function viewPerfil() {
   });
 }
 
+// Mapas libres de OpenStreetMap (sin Google, sin costo). Si algún día el tráfico crece, config.js puede apuntar a otro servidor.
 function tiles(map) {
-  L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png", {
-    maxZoom: 19, subdomains: "abcd", attribution: "© OpenStreetMap, © CARTO",
-  }).addTo(map);
+  const t = window.FARO_CONFIG?.mapTiles || { url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png", attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' };
+  L.tileLayer(t.url, { maxZoom: 19, attribution: t.attribution }).addTo(map);
 }
 
 // ------------------------------------------------------------------------------------------------ solicitudes
