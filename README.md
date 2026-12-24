@@ -14,6 +14,7 @@
 - **Ficha del auto** desde el VIN o la foto del padrón, y garaje con varios autos.
 - **Modo compra:** kilometraje real y la inversión estimada para los próximos 6 meses.
 - **Cotizaciones con talleres:** la app pide la cotización y el portal web del taller la responde.
+- **Centro de control:** resumen del negocio, autos con su historial (búsqueda por VIN sin guardarlo), solicitudes y aprobación de talleres, con doble candado (Cloudflare Access + Supabase).
 
 **Costo operativo: $0 en piloto.** Usa los planes gratuitos de Supabase y Gemini, y compila gratis con GitHub Actions.
 
@@ -22,7 +23,7 @@
 |---|---|
 | `app/` | App Android (Kotlin + Jetpack Compose) y sus pruebas |
 | `backend/` | Supabase: migraciones SQL, Edge Functions, pruebas y `dist/` listo para pegar en el panel |
-| `docs/` | Portal web para talleres (HTML + JS) |
+| `web/` | Sitios web: `taller/` (portal de talleres, taller.rofu.cl), `admin/` (centro de control, admin.rofu.cl) y `shared/` (diseño y conexión). Se publican en Cloudflare Pages con `sh web/build.sh taller` o `admin` |
 | `brand/` | Logo e íconos de Faro |
 | `guias/` | Paso a paso de instalación. El vigente es `guias/PASO-A-PASO-v0.11.md`; las versiones anteriores están en `guias/anteriores/` |
 | `.github/workflows/` | `build.yml` compila el APK y corre las pruebas; `keepalive.yml` evita que Supabase se pause |

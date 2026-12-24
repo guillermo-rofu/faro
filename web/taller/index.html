@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="es" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Faro para talleres</title>
+<meta name="description" content="Recibe autos con el diagnóstico hecho cerca de tu taller y cotiza en minutos.">
+<meta name="theme-color" content="#0B3D91">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="faro.css">
+<style>
+/* ---------- estructura de la app del taller ---------- */
+.topbar { position: sticky; top: 0; z-index: 1000; background: color-mix(in srgb, var(--surface) 92%, transparent); backdrop-filter: saturate(1.4) blur(10px); border-bottom: 1px solid var(--line); }
+.topbar-in { max-width: 1180px; margin: 0 auto; display: flex; align-items: center; gap: 1.25rem; padding: .7rem 1.25rem; }
+.tabs { display: flex; gap: .25rem; margin-left: auto; }
+.tabs a { display: inline-flex; align-items: center; gap: .45rem; padding: .55rem .85rem; border-radius: var(--r); color: var(--muted); font-weight: 600; text-decoration: none; }
+.tabs a:hover { color: var(--text); background: var(--surface-2); }
+.tabs a.on { color: var(--accent); background: var(--accent-soft); }
+.tabs .count { min-width: 1.4rem; height: 1.4rem; padding: 0 .35rem; border-radius: 999px; background: var(--beam); color: #fff; font-size: .75rem; display: inline-grid; place-items: center; }
+.who { display: flex; align-items: center; gap: .6rem; }
+.who .avatar { width: 34px; height: 34px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; font-weight: 800; }
+main { max-width: 1180px; margin: 0 auto; padding: 1.75rem 1.25rem 6rem; }
+.page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 1rem; margin-bottom: 1.4rem; flex-wrap: wrap; }
+main.bare { max-width: none; padding: 0; }
+.bottom-nav { display: none; }
+@media (max-width: 760px) {
+  .tabs, .who .who-name { display: none; }
+  .bottom-nav { display: grid; grid-template-columns: repeat(3, 1fr); position: fixed; left: 0; right: 0; bottom: 0; z-index: 1000; background: var(--surface); border-top: 1px solid var(--line); padding: .35rem .5rem calc(.35rem + env(safe-area-inset-bottom)); }
+  .bottom-nav a { display: flex; flex-direction: column; align-items: center; gap: .15rem; padding: .35rem; color: var(--muted); font-size: .72rem; font-weight: 600; text-decoration: none; border-radius: var(--r); position: relative; }
+  .bottom-nav a.on { color: var(--accent); }
+  .bottom-nav .count { position: absolute; top: 0; right: 22%; min-width: 1.15rem; height: 1.15rem; border-radius: 999px; background: var(--beam); color: #fff; font-size: .65rem; display: grid; place-items: center; }
+  main { padding: 1.25rem 1rem 6.5rem; }
+  main.bare { padding: 0; }
+  h1 { font-size: var(--step-2); }
+}
+
+/* ---------- solicitudes: cada una es una orden de trabajo ---------- */
+.board { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 420px); gap: 1rem; align-items: start; }
+.board .map-wrap { position: sticky; top: 84px; }
+#map, #pick { height: 460px; border-radius: var(--r-lg); border: 1px solid var(--line); background: var(--surface-2); }
+#pick { height: 340px; }
+@media (max-width: 980px) { .board { grid-template-columns: minmax(0, 1fr); } .board .map-wrap { position: static; order: -1; } #map { height: 240px; } }
+.leaflet-container { font: inherit; }
+
+.jobs { display: grid; gap: .75rem; }
+.job {
+  position: relative; display: grid; grid-template-columns: 74px minmax(0, 1fr) auto; gap: 1rem; align-items: center;
+  padding: 1rem 1.1rem 1rem 1rem; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg);
+  text-decoration: none; color: inherit; transition: border-color .15s, box-shadow .15s;
+}
+.job:hover { border-color: var(--accent); box-shadow: var(--shadow); }
+.job.is-new::before { content: ""; position: absolute; left: -1px; top: 18px; bottom: 18px; width: 4px; border-radius: 0 4px 4px 0; background: var(--beam); }
+.job .dist { text-align: center; padding: .55rem .2rem; border-radius: var(--r); background: var(--surface-2); }
+.job .dist b { display: block; font-size: 1.55rem; line-height: 1; font-weight: 800; font-variation-settings: "wdth" 80; }
+.job .dist span { font-size: .72rem; color: var(--muted); font-weight: 600; }
+.job h3 { font-size: var(--step-1); font-variation-settings: "wdth" 108; }
+.job .problem { margin: .25rem 0 .45rem; color: var(--text); }
+.job .meta { display: flex; flex-wrap: wrap; gap: .4rem .9rem; align-items: center; color: var(--muted); font-size: var(--step--1); }
+.timer { display: inline-flex; align-items: center; gap: .45rem; }
+.timer i { display: block; width: 54px; height: 5px; border-radius: 4px; background: var(--line); overflow: hidden; }
+.timer i::after { content: ""; display: block; height: 100%; width: var(--p); background: var(--ok); border-radius: 4px; }
+.timer.is-late i::after { background: var(--beam); }
+@media (max-width: 560px) { .job { grid-template-columns: 58px minmax(0, 1fr); } .job .side { grid-column: 1 / -1; } .job .dist b { font-size: 1.25rem; } }
+
+/* ---------- detalle: la orden de trabajo ---------- */
+.ticket { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow); overflow: hidden; }
+.ticket-head { padding: 1.3rem 1.4rem 1.1rem; background: linear-gradient(180deg, var(--accent-soft), transparent); border-bottom: 1px dashed var(--line-strong); position: relative; }
+.ticket-head::before, .ticket-head::after { content: ""; position: absolute; bottom: -11px; width: 22px; height: 22px; border-radius: 50%; background: var(--bg); border: 1px solid var(--line); }
+.ticket-head::before { left: -12px; } .ticket-head::after { right: -12px; }
+.ticket-head h1 { font-size: var(--step-3); }
+.ticket-meta { display: flex; flex-wrap: wrap; gap: .5rem 1.2rem; margin-top: .6rem; color: var(--muted); font-size: var(--step--1); }
+.ticket-meta b { color: var(--text); }
+.ticket-body { padding: 1.2rem 1.4rem 1.4rem; }
+.finding { padding: .9rem 0; border-top: 1px solid var(--line); }
+.finding:first-child { border-top: 0; padding-top: 0; }
+.finding-top { display: flex; justify-content: space-between; gap: .8rem; align-items: flex-start; }
+.finding ul { margin: .45rem 0 0; padding-left: 1.1rem; color: var(--muted); font-size: var(--step--1); }
+.prob { display: flex; align-items: center; gap: .6rem; margin-top: .35rem; font-size: var(--step--1); }
+.prob i { flex: 0 0 90px; height: 6px; border-radius: 4px; background: var(--line); overflow: hidden; }
+.prob i::after { content: ""; display: block; height: 100%; width: var(--p); background: var(--accent); }
+.health { display: flex; align-items: center; gap: .8rem; }
+.health svg { flex: none; }
+.expert { border-left: 3px solid var(--accent); padding: .2rem 0 .2rem 1rem; margin: 0 0 1rem; }
+.client-note { background: var(--surface-2); border-radius: var(--r); padding: .9rem 1rem; margin-bottom: 1rem; }
+.client-note::before { content: "“"; float: left; font-size: 2.4rem; line-height: .8; margin-right: .3rem; color: var(--accent); font-weight: 800; }
+
+.quote { position: sticky; top: 84px; }
+.quote-items { display: grid; gap: .7rem; }
+.qi { display: grid; grid-template-columns: minmax(0, 1fr) 36px; gap: .5rem; padding: .8rem; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface-2); }
+.qi .prices { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; grid-column: 1 / 2; }
+.qi .x { grid-row: 1 / 3; grid-column: 2; align-self: start; min-height: 36px; padding: 0; }
+.money { display: block; }
+.money small { display: block; color: var(--muted); font-size: .75rem; font-weight: 600; margin-bottom: .2rem; }
+.money span { position: relative; display: block; }
+.money span::before { content: "$"; position: absolute; left: .75rem; top: 50%; translate: 0 -50%; color: var(--muted); font-weight: 600; }
+.money input { padding-left: 1.6rem; }
+.total-line { display: flex; justify-content: space-between; align-items: baseline; padding: 1rem 0 .2rem; margin-top: 1rem; border-top: 2px solid var(--text); }
+.total-line b { font-size: var(--step-3); font-weight: 800; font-variation-settings: "wdth" 90; }
+@media (max-width: 900px) { .quote { position: static; } }
+.contact-card { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; }
+.back { display: inline-flex; align-items: center; gap: .35rem; color: var(--muted); text-decoration: none; font-weight: 600; margin-bottom: 1rem; }
+.back:hover { color: var(--text); }
+.chips { display: flex; flex-wrap: wrap; gap: .4rem; }
+.stat-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .75rem; margin-bottom: 1rem; }
+.stat { padding: .9rem 1rem; border-radius: var(--r); background: var(--surface); border: 1px solid var(--line); }
+.stat b { display: block; font-size: var(--step-2); font-weight: 800; font-variation-settings: "wdth" 90; }
+.stat span { color: var(--muted); font-size: var(--step--1); }
+</style>
+</head>
+<body>
+<div id="demo-ribbon" class="demo-ribbon" hidden>Demostración con datos de ejemplo: nada se guarda</div>
+<header class="topbar" id="topbar" hidden>
+  <div class="topbar-in">
+    <a class="brand" href="#/solicitudes" aria-label="Faro para talleres, inicio">
+      <svg width="42" height="26" viewBox="0 0 120 72" aria-hidden="true"><circle class="logo-ring" cx="36" cy="36" r="22" fill="none" stroke-width="9"/><circle class="logo-core" cx="36" cy="36" r="7"/><path d="M70 36 L114 36 M68 22 L104 9 M68 50 L104 63" stroke="#E63946" stroke-width="7" stroke-linecap="round" fill="none"/></svg>
+      <span class="brand-word">faro</span><span class="brand-tag">talleres</span>
+    </a>
+    <nav class="tabs" aria-label="Secciones">
+      <a href="#/solicitudes" data-r="solicitudes">Solicitudes <span class="count" data-count hidden></span></a>
+      <a href="#/cotizaciones" data-r="cotizaciones">Mis cotizaciones</a>
+      <a href="#/perfil" data-r="perfil">Mi taller</a>
+    </nav>
+    <div class="who">
+      <span class="avatar" id="avatar" aria-hidden="true">T</span>
+      <span class="who-name small muted" id="who-name"></span>
+      <button class="btn btn-ghost btn-sm" id="salir" type="button">Salir</button>
+    </div>
+  </div>
+</header>
+<main id="app"><div class="empty">Cargando…</div></main>
+<nav class="bottom-nav" id="bottom-nav" aria-label="Secciones" hidden>
+  <a href="#/solicitudes" data-r="solicitudes"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-5.6-7-11a7 7 0 0 1 14 0c0 5.4-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>Solicitudes<span class="count" data-count hidden></span></a>
+  <a href="#/cotizaciones" data-r="cotizaciones"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h5"/></svg>Cotizaciones</a>
+  <a href="#/perfil" data-r="perfil"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.2L3 17.8 6.2 21l6.3-6.3a4 4 0 0 0 5.2-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/></svg>Mi taller</a>
+</nav>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="config.js"></script>
+<script src="repairs.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>

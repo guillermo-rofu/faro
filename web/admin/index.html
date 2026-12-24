@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="es" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>Faro · Centro de control</title>
+<meta name="theme-color" content="#07111E">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="faro.css">
+<style>
+.app { display: grid; grid-template-columns: 248px minmax(0, 1fr); min-height: 100vh; min-height: 100dvh; }
+.side { position: sticky; top: 0; height: 100vh; height: 100dvh; display: flex; flex-direction: column; gap: 1.5rem; padding: 1.25rem 1rem; border-right: 1px solid var(--line); background: var(--surface); }
+.side nav { display: grid; gap: .2rem; }
+.side nav a { display: flex; align-items: center; gap: .7rem; padding: .65rem .75rem; border-radius: var(--r); color: var(--muted); text-decoration: none; font-weight: 600; }
+.side nav a:hover { color: var(--text); background: var(--surface-2); }
+.side nav a.on { color: var(--text); background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
+.side nav a .n { margin-left: auto; min-width: 1.5rem; height: 1.5rem; padding: 0 .4rem; border-radius: 999px; background: var(--beam); color: #fff; font-size: .75rem; display: grid; place-items: center; }
+.side .foot { margin-top: auto; display: grid; gap: .6rem; font-size: var(--step--1); color: var(--muted); }
+.top { position: sticky; top: 0; z-index: 900; display: flex; align-items: center; gap: 1rem; padding: .8rem 1.75rem; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(10px); }
+.top form { flex: 1; max-width: 520px; position: relative; }
+.top form svg { position: absolute; left: .8rem; top: 50%; translate: 0 -50%; color: var(--muted); }
+.top form input { padding-left: 2.4rem; background: var(--surface); }
+.content { padding: 1.75rem 1.75rem 4rem; max-width: 1320px; }
+.page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 1rem; margin-bottom: 1.4rem; flex-wrap: wrap; }
+.menu-btn { display: none; }
+@media (max-width: 980px) {
+  .app { grid-template-columns: minmax(0, 1fr); }
+  .side { position: fixed; inset: 0 auto 0 0; width: 260px; z-index: 2000; transform: translateX(-100%); transition: transform .2s; }
+  .side.open { transform: none; box-shadow: var(--shadow); }
+  .menu-btn { display: inline-flex; }
+  .content { padding: 1.25rem 1rem 4rem; }
+  .top { padding: .7rem 1rem; }
+}
+
+/* indicadores */
+.kpis { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); overflow: hidden; }
+.kpi { padding: 1.05rem 1.1rem .9rem; border-left: 1px solid var(--line); display: flex; flex-direction: column; gap: .2rem; min-width: 0; }
+.kpi:first-child { border-left: 0; }
+.kpi span { color: var(--muted); font-size: var(--step--1); font-weight: 600; }
+.kpi b { font-size: 1.85rem; font-weight: 800; font-variation-settings: "wdth" 84; line-height: 1.1; letter-spacing: -.01em; }
+.kpi small { color: var(--muted); font-size: .78rem; }
+.kpi svg { margin-top: .35rem; }
+@media (max-width: 1200px) { .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } .kpi:nth-child(4) { border-left: 0; } .kpi:nth-child(n+4) { border-top: 1px solid var(--line); } }
+@media (max-width: 620px) { .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .kpi { border-left: 0 !important; border-top: 1px solid var(--line); } .kpi:nth-child(-n+2) { border-top: 0; } .kpi:nth-child(even) { border-left: 1px solid var(--line) !important; } }
+
+.legend { display: flex; gap: 1rem; flex-wrap: wrap; font-size: var(--step--1); color: var(--muted); }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: .35rem; vertical-align: -1px; }
+.chart text { fill: var(--muted); font-size: 11px; font-family: var(--font); }
+.chart .grid-l { stroke: var(--line); }
+.funnel { display: grid; gap: .8rem; }
+.funnel-row { display: grid; grid-template-columns: 9.5rem minmax(0, 1fr) 4.2rem; gap: .8rem; align-items: center; }
+.funnel-row .bar { height: 30px; border-radius: 8px; background: var(--surface-2); overflow: hidden; }
+.funnel-row .bar i { display: block; height: 100%; background: var(--accent); border-radius: 8px; min-width: 4px; }
+.funnel-row b { text-align: right; font-variation-settings: "wdth" 90; }
+.funnel-step { font-size: var(--step--1); color: var(--muted); text-align: right; padding-right: 4.2rem; margin-top: -.55rem; }
+.rank { display: grid; gap: .55rem; }
+.rank-row { display: grid; grid-template-columns: minmax(0, 9rem) minmax(0, 1fr) 2.6rem; gap: .7rem; align-items: center; font-size: var(--step--1); }
+.rank-row .bar { height: 8px; border-radius: 6px; background: var(--surface-2); overflow: hidden; }
+.rank-row .bar i { display: block; height: 100%; background: var(--accent); opacity: .8; }
+.rank-row b { text-align: right; }
+.rank-row .label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chips-filter { display: flex; gap: .4rem; flex-wrap: wrap; }
+.chips-filter button { min-height: 36px; padding: .35rem .85rem; border-radius: 999px; border: 1px solid var(--line-strong); background: transparent; color: var(--muted); font: 600 var(--step--1) var(--font); cursor: pointer; }
+.chips-filter button.on { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
+.timeline { display: grid; gap: .8rem; }
+.session { border: 1px solid var(--line); border-radius: var(--r); background: var(--surface-2); }
+.session summary { list-style: none; cursor: pointer; display: grid; grid-template-columns: 10rem 3.5rem minmax(0, 1fr) auto; gap: 1rem; align-items: center; padding: .8rem 1rem; }
+.session summary::-webkit-details-marker { display: none; }
+.session[open] summary { border-bottom: 1px solid var(--line); }
+.session .body { padding: 1rem; display: grid; gap: 1rem; }
+.score { display: inline-grid; place-items: center; width: 2.6rem; height: 2.6rem; border-radius: 50%; font-weight: 800; font-size: .95rem; border: 3px solid currentColor; }
+.kv { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: .5rem; }
+.kv div { padding: .55rem .7rem; border-radius: var(--r-sm); background: var(--surface); border: 1px solid var(--line); font-size: var(--step--1); }
+.kv div span { display: block; color: var(--muted); }
+.kv div b { font-size: var(--step-0); }
+#tmap { height: 320px; border-radius: var(--r-lg); border: 1px solid var(--line); margin-bottom: 1rem; }
+.leaflet-container { background: var(--surface-2); font: inherit; }
+.row-actions { display: flex; gap: .4rem; justify-content: flex-end; flex-wrap: wrap; }
+.backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, .45); z-index: 1900; }
+.offer-best { box-shadow: inset 3px 0 0 var(--ok); }
+</style>
+</head>
+<body>
+<div id="demo-ribbon" class="demo-ribbon" hidden>Demostración con datos de ejemplo: nada se guarda</div>
+<div id="root"><div class="empty">Cargando…</div></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>

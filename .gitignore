@@ -5,3 +5,4 @@ build/
 .idea/
 backend/supabase/.temp/
 backend/supabase/.env
+web/out/
