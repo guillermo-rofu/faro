@@ -7,7 +7,6 @@ import cl.faro.brand.BrandSignal
 import cl.faro.obd.Elm327
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -15,7 +14,8 @@ import org.junit.Test
 
 /** Datos de fábrica de Mitsubishi (OBDb): catálogo, decodificación, lectura con el auto virtual y reglas. */
 class BrandTest {
-    private fun sig(id: String) = BrandCatalog.signal(id)!!
+    private val mitsu = BrandCatalog.mitsubishi
+    private fun sig(id: String) = mitsu.signal(id)!!
 
     /** Un Montero virtual: motor y caja con servicio 21, tablero (responde en 514), ABS; sin control de tracción ni TPMS. */
     private fun montero() = VirtualCar().apply {
@@ -29,7 +29,7 @@ class BrandTest {
     }
 
     @Test fun catalogoCargado() {
-        val cmds = BrandCatalog.mitsubishi
+        val cmds = mitsu.commands
         assertTrue(cmds.size >= 20)
         assertTrue(cmds.any { it.key == "7E1:2102" })
         assertTrue(cmds.all { it.service == 0x21 || it.service == 0x22 })   // solo servicios de lectura
@@ -41,13 +41,13 @@ class BrandTest {
         assertEquals(118.0, sig("MITSUBISHI_ATF_T").decode(intArrayOf(0, 0, 0, 0, 0, 158))!!, 0.01)
         assertEquals(1.33, sig("MITSUBISHI_BP").decode(intArrayOf(0, 0, 100))!!, 0.01)                   // psi → bar
         assertNull(sig("MITSUBISHI_ATF_T").decode(intArrayOf(0, 0)))                                     // respuesta corta
-        val signed = BrandSignal("x", "x", "g", "", null, 0, 8, 1.0, 1.0, 0.0, -128.0, 127.0, true, false, null)
+        val signed = BrandSignal("x", "x", "g", null, "", null, 0, 8, 1.0, 1.0, 0.0, -128.0, 127.0, true, false, null)
         assertEquals(-2.0, signed.decode(intArrayOf(0xFE))!!, 0.0)
     }
 
     @Test fun leeConElAutoVirtual() {
         val car = montero()
-        val got = runBlocking { Elm327(car).readBrand(BrandCatalog.mitsubishi, probe = true) }
+        val got = runBlocking { Elm327(car).readBrand(mitsu.commands, probe = true) }
         val values = got.values.fold(emptyMap<String, Double>()) { a, m -> a + m }
         assertEquals(118.0, values["MITSUBISHI_ATF_T"]!!, 0.01)
         assertEquals(90.0, values["MITSUBISHI_MPI_ECT"]!!, 0.01)
@@ -63,13 +63,13 @@ class BrandTest {
 
     @Test fun reglas() {
         val v = mapOf("MITSUBISHI_ATF_T" to 118.0, "MITSUBISHI_ODO" to 182_340.0, "MITSUBISHI_ODO_784" to 120_012.8)
-        val f = BrandRules.evaluate(v)
+        val f = BrandRules.evaluate(v, mitsu.signals)
         assertEquals(BrandLevel.WARN, f.first { it.id == "atf_hot" }.level)
         val odo = f.first { it.id == "odo_mismatch" }
         assertEquals(BrandLevel.CRIT, odo.level)
         assertTrue(odo.detail.contains("182.340 km"))
         // kilometrajes que coinciden y caja a temperatura normal: sin alertas
-        assertTrue(BrandRules.evaluate(mapOf("MITSUBISHI_ATF_T" to 85.0, "MITSUBISHI_ODO" to 182_340.0, "MITSUBISHI_ODO_784" to 182_310.4)).isEmpty())
+        assertTrue(BrandRules.evaluate(mapOf("MITSUBISHI_ATF_T" to 85.0, "MITSUBISHI_ODO" to 182_340.0, "MITSUBISHI_ODO_784" to 182_310.4), mitsu.signals).isEmpty())
     }
 
     @Test fun ruedaQueGiraDistinto() {
@@ -83,8 +83,10 @@ class BrandTest {
     }
 
     @Test fun reconoceMitsubishi() {
-        assertTrue(BrandCatalog.isMitsubishi("MITSUBISHI", null))
-        assertTrue(BrandCatalog.isMitsubishi("", "MMBGUKS10FH001234"))
-        assertFalse(BrandCatalog.isMitsubishi("TOYOTA", "JTDBR32E720123456"))
+        assertEquals("Mitsubishi", BrandCatalog.forVehicle("MITSUBISHI", null)?.name)
+        assertEquals("Mitsubishi", BrandCatalog.forVehicle("", "MMBGUKS10FH001234")?.name)
+        assertEquals("Suzuki", BrandCatalog.forVehicle("SUZUKI", null)?.name)
+        assertEquals("Suzuki", BrandCatalog.forVehicle("", "JS2YB413500100000")?.name)
+        assertNull(BrandCatalog.forVehicle("TOYOTA", "JTDBR32E720123456"))
     }
 }

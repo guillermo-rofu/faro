@@ -1,4 +1,5 @@
 {
+ "brand": "Mitsubishi",
  "source": "OBDb/Mitsubishi · https://github.com/OBDb/Mitsubishi",
  "license": "CC BY-SA 4.0 · https://creativecommons.org/licenses/by-sa/4.0/",
  "notice": "Selección y traducción al español de los datos de OBDb para Faro. Obra derivada bajo la misma licencia (CC BY-SA 4.0).",
@@ -14,6 +15,7 @@
      "id": "MITSUBISHI_FLI",
      "name": "Combustible según el tablero",
      "group": "Tablero",
+     "role": null,
      "unit": "%",
      "conv": null,
      "bix": 16,
@@ -25,7 +27,8 @@
      "max": 100,
      "sign": false,
      "blsb": false,
-     "nullmin": null
+     "nullmin": null,
+     "nullmax": null
     }
    ]
   },
@@ -40,6 +43,7 @@
      "id": "MITSUBISHI_ODO",
      "name": "Kilometraje del tablero",
      "group": "Kilometraje",
+     "role": "odo:el tablero",
      "unit": "km",
      "conv": null,
      "bix": 0,
@@ -51,7 +55,8 @@
      "max": 16777215,
      "sign": false,
      "blsb": true,
-     "nullmin": null
+     "nullmin": null,
+     "nullmax": null
     }
    ]
   },
@@ -65,7 +70,8 @@
     {
      "id": "MITSUBISHI_MILEAGE_BEFORE_SERVICING",
      "name": "Km para la próxima mantención",
-     "group": "Tablero",
+     "group": "Mantención",
+     "role": "service_km",
      "unit": "km",
      "conv": null,
      "bix": 0,
@@ -77,12 +83,14 @@
      "max": 25500,
      "sign": false,
      "blsb": false,
-     "nullmin": null
+     "nullmin": null,
+     "nullmax": null
     },
     {
      "id": "MITSUBISHI_PERIOD_BEFORE_SERVICING_MONTHS",
      "name": "Meses para la próxima mantención",
-     "group": "Tablero",
+     "group": "Mantención",
+     "role": null,
      "unit": "",
      "conv": null,
      "bix": 32,
@@ -94,7 +102,8 @@
      "max": 255,
      "sign": false,
      "blsb": false,
-     "nullmin": null
+     "nullmin": null,
+     "nullmax": null
     }
    ]
   },
@@ -109,6 +118,7 @@
      "id": "MITSUBISHI_CROSS_TPMS_TP_1",
      "name": "Presión del neumático 1",
      "group": "Neumáticos",
+     "role": "tire",
      "unit": "psi",
      "conv": null,
      "bix": 120,
@@ -120,12 +130,14 @@
      "max": 51,
      "sign": false,
      "blsb": false,
-     "nullmin": null
+     "nullmin": null,
+     "nullmax": null
     },
     {
      "id": "MITSUBISHI_CROSS_TPMS_TP_2",
      "name": "Presión del neumático 2",
      "group": "Neumáticos",
+     "role": "tire",
      "unit": "psi",
      "conv": null,
      "bix": 128,
@@ -137,12 +149,14 @@
      "max": 51,
      "sign": false,
      "blsb": false,
-     "nullmin": null
+     "nullmin": null,
+     "nullmax": null
     },
     {
      "id": "MITSUBISHI_CROSS_TPMS_TP_3",
      "name": "Presión del neumático 3",
      "group": "Neumáticos",
+     "role": "tire",
      "unit": "psi",
      "conv": null,
      "bix": 136,
@@ -154,12 +168,14 @@
      "max": 51,
      "sign": false,
      "blsb": false,
-     "nullmin": null
+     "nullmin": null,
+     "nullmax": null
     },
     {
      "id": "MITSUBISHI_CROSS_TPMS_TP_4",
      "name": "Presión del neumático 4",
      "group": "Neumáticos",
+     "role": "tire",
      "unit": "psi",
      "conv": null,
      "bix": 144,
@@ -171,7 +187,8 @@
      "max": 51,
      "sign": false,
      "blsb": false,
-     "nullmin": null
+     "nullmin": null,
+     "nullmax": null
     }
    ]
   },
@@ -186,6 +203,7 @@
      "id": "MITSUBISHI_ABS_FL_VSS",
      "name": "Rueda delantera izquierda",
      "group": "Ruedas",
+     "role": "wheel:FL",
      "unit": "km/h",
      "conv": null,
      "bix": 0,
@@ -197,12 +215,14 @@
      "max": 655.35,
      "sign": false,
      "blsb": false,
-     "nullmin": null
+     "nullmin": null,
+     "nullmax": null
     },
     {
      "id": "MITSUBISHI_ABS_FR_VSS",
      "name": "Rueda delantera derecha",
      "group": "Ruedas",
+     "role": "wheel:FR",
      "unit": "km/h",
      "conv": null,
      "bix": 16,
@@ -214,12 +234,14 @@
      "max": 655.35,
      "sign": false,
      "blsb": false,
-     "nullmin": null
+     "nullmin": null,
+     "nullmax": null
     },
     {
      "id": "MITSUBISHI_ABS_RL_VSS",
      "name": "Rueda trasera izquierda",
      "group": "Ruedas",
+     "role": "wheel:RL",
      "unit": "km/h",
      "conv": null,
      "bix": 32,
@@ -231,12 +253,14 @@
      "max": 655.35,
      "sign": false,
      "blsb": false,
-     "nullmin": null
+     "nullmin": null,
+     "nullmax": null
     },
     {
      "id": "MITSUBISHI_ABS_RR_VSS",
      "name": "Rueda trasera derecha",
      "group": "Ruedas",
+     "role": "wheel:RR",
      "unit": "km/h",
      "conv": null,
      "bix": 48,
@@ -248,7 +272,8 @@
      "max": 655.35,
      "sign": false,
      "blsb": false,
-     "nullmin": null
+     "nullmin": null,
+     "nullmax": null
     }
    ]
   },
@@ -263,6 +288,7 @@
      "id": "MITSUBISHI_ODO_784",
      "name": "Kilometraje según el ABS",
      "group": "Kilometraje",
+     "role": "odo:el ABS",
      "unit": "km",
      "conv": null,
      "bix": 24,
@@ -274,7 +300,8 @@
      "max": 1677696,
      "sign": false,
      "blsb": false,
-     "nullmin": null
+     "nullmin": null,
+     "nullmax": null
     }
    ]
   },
@@ -289,6 +316,7 @@
      "id": "MITSUBISHI_CROSS_AWC_STEERING_ANGLE",
      "name": "Ángulo del volante",
      "group": "Ruedas",
+     "role": "steer",
      "unit": "°",
      "conv": null,
      "bix": 0,
@@ -300,7 +328,8 @@
      "max": 30719.5,
      "sign": false,
      "blsb": false,
-     "nullmin": null
+     "nullmin": null,
+     "nullmax": null
     }
    ]
   },
@@ -315,6 +344,7 @@
      "id": "MITSUBISHI_CROSS_AWC_ODO",
      "name": "Kilometraje según el control de tracción",
      "group": "Kilometraje",
+     "role": "odo:el control de tracción",
      "unit": "km",
      "conv": null,
      "bix": 40,
@@ -326,12 +356,14 @@
      "max": 1677721.5,
      "sign": false,
      "blsb": false,
-     "nullmin": null
+     "nullmin": null,
+     "nullmax": null
     },
     {
      "id": "MITSUBISHI_CROSS_AWC_AAT",
      "name": "Temperatura exterior",
      "group": "Tablero",
+     "role": null,
      "unit": "°C",
      "conv": null,
      "bix": 64,
@@ -343,7 +375,8 @@
      "max": 87.5,
      "sign": false,
      "blsb": false,
-     "nullmin": null
+     "nullmin": null,
+     "nullmax": null
     }
    ]
   },
@@ -358,6 +391,7 @@
      "id": "MITSUBISHI_DPF_CHARGE",
      "name": "Carga del filtro de partículas",
      "group": "Escape",
+     "role": "dpf_charge",
      "unit": "%",
      "conv": null,
      "bix": 0,
@@ -369,7 +403,8 @@
      "max": 100.011,
      "sign": false,
      "blsb": false,
-     "nullmin": null
+     "nullmin": null,
+     "nullmax": null
     }
    ]
   },
@@ -384,6 +419,7 @@
      "id": "MITSUBISHI_MPI_BATTERY_V",
      "name": "Voltaje medido por el motor",
      "group": "Motor",
+     "role": null,
      "unit": "V",
      "conv": null,
      "bix": 0,
@@ -395,12 +431,14 @@
      "max": 18,
      "sign": false,
      "blsb": false,
-     "nullmin": null
+     "nullmin": null,
+     "nullmax": null
     },
     {
      "id": "MITSUBISHI_MPI_TGT_IDLE_RPM",
      "name": "Ralentí objetivo",
      "group": "Motor",
+     "role": null,
      "unit": "rpm",
      "conv": null,
      "bix": 32,
@@ -412,7 +450,8 @@
      "max": 2000,
      "sign": false,
      "blsb": false,
-     "nullmin": null
+     "nullmin": null,
+     "nullmax": null
     }
    ]
   },
@@ -427,6 +466,7 @@
      "id": "MITSUBISHI_MPI_IAT",
      "name": "Temperatura del aire de admisión",
      "group": "Motor",
+     "role": null,
      "unit": "°C",
      "conv": null,
      "bix": 0,
@@ -438,12 +478,14 @@
      "max": 120,
      "sign": false,
      "blsb": false,
-     "nullmin": null
+     "nullmin": null,
+     "nullmax": null
     },
     {
      "id": "MITSUBISHI_MPI_ECT",
      "name": "Temperatura del motor",
      "group": "Motor",
+     "role": null,
      "unit": "°C",
      "conv": null,
      "bix": 8,
@@ -455,12 +497,14 @@
      "max": 215,
      "sign": false,
      "blsb": false,
-     "nullmin": null
+     "nullmin": null,
+     "nullmax": null
     },
     {
      "id": "MITSUBISHI_BP",
      "name": "Presión del turbo",
      "group": "Motor",
+     "role": null,
      "unit": "bar",
      "conv": "psi_bar",
      "bix": 16,
@@ -472,7 +516,8 @@
      "max": 49.17,
      "sign": false,
      "blsb": false,
-     "nullmin": null
+     "nullmin": null,
+     "nullmax": null
     }
    ]
   },
@@ -487,6 +532,7 @@
      "id": "MITSUBISHI_MPI_SHORT_TERM_FUEL_CORRECTION",
      "name": "Corrección de mezcla (corto plazo)",
      "group": "Motor",
+     "role": null,
      "unit": "%",
      "conv": null,
      "bix": 8,
@@ -498,12 +544,14 @@
      "max": 49.8,
      "sign": false,
      "blsb": false,
-     "nullmin": null
+     "nullmin": null,
+     "nullmax": null
     },
     {
      "id": "MITSUBISHI_MPI_LONG_TERM_FUEL_CORRECTION",
      "name": "Corrección de mezcla (largo plazo)",
      "group": "Motor",
+     "role": null,
      "unit": "%",
      "conv": null,
      "bix": 16,
@@ -515,7 +563,8 @@
      "max": 49.8,
      "sign": false,
      "blsb": false,
-     "nullmin": null
+     "nullmin": null,
+     "nullmax": null
     }
    ]
   },
@@ -530,6 +579,7 @@
      "id": "MITSUBISHI_MPI_COOLING_FAN_DUTY",
      "name": "Ventilador del radiador",
      "group": "Motor",
+     "role": null,
      "unit": "%",
      "conv": null,
      "bix": 0,
@@ -541,7 +591,8 @@
      "max": 100.011,
      "sign": false,
      "blsb": false,
-     "nullmin": null
+     "nullmin": null,
+     "nullmax": null
     }
    ]
   },
@@ -556,6 +607,7 @@
      "id": "MITSUBISHI_CAT_T",
      "name": "Temperatura del catalizador",
      "group": "Escape",
+     "role": null,
      "unit": "°C",
      "conv": null,
      "bix": 8,
@@ -567,12 +619,14 @@
      "max": 1075,
      "sign": false,
      "blsb": false,
-     "nullmin": -200
+     "nullmin": -200,
+     "nullmax": null
     },
     {
      "id": "MITSUBISHI_DPF_T",
      "name": "Temperatura del filtro de partículas",
      "group": "Escape",
+     "role": null,
      "unit": "°C",
      "conv": null,
      "bix": 16,
@@ -584,12 +638,14 @@
      "max": 1075,
      "sign": false,
      "blsb": false,
-     "nullmin": null
+     "nullmin": null,
+     "nullmax": null
     },
     {
      "id": "MITSUBISHI_DPF_DIFF_P_7E0",
      "name": "Presión diferencial del filtro de partículas",
      "group": "Escape",
+     "role": null,
      "unit": "kPa",
      "conv": null,
      "bix": 24,
@@ -601,7 +657,8 @@
      "max": 117,
      "sign": false,
      "blsb": false,
-     "nullmin": null
+     "nullmin": null,
+     "nullmax": null
     }
    ]
   },
@@ -616,6 +673,7 @@
      "id": "MITSUBISHI_DPF_SOOT_SUM",
      "name": "Hollín acumulado (g/l)",
      "group": "Escape",
+     "role": null,
      "unit": "",
      "conv": null,
      "bix": 16,
@@ -627,7 +685,8 @@
      "max": 12.75,
      "sign": false,
      "blsb": false,
-     "nullmin": null
+     "nullmin": null,
+     "nullmax": null
     }
    ]
   },
@@ -642,6 +701,7 @@
      "id": "MITSUBISHI_MPI_CALCULATED_LOAD",
      "name": "Carga del motor",
      "group": "Motor",
+     "role": null,
      "unit": "%",
      "conv": null,
      "bix": 0,
@@ -653,7 +713,8 @@
      "max": 100,
      "sign": false,
      "blsb": false,
-     "nullmin": null
+     "nullmin": null,
+     "nullmax": null
     }
    ]
   },
@@ -668,6 +729,7 @@
      "id": "MITSUBISHI_O_E_P_C_O_O_P_1",
      "name": "Corrección del inyector 1",
      "group": "Combustible",
+     "role": null,
      "unit": "",
      "conv": null,
      "bix": 0,
@@ -679,12 +741,14 @@
      "max": 25.5,
      "sign": false,
      "blsb": false,
-     "nullmin": null
+     "nullmin": null,
+     "nullmax": null
     },
     {
      "id": "MITSUBISHI_O_E_P_C_O_O_P_2",
      "name": "Corrección del inyector 2",
      "group": "Combustible",
+     "role": null,
      "unit": "",
      "conv": null,
      "bix": 8,
@@ -696,12 +760,14 @@
      "max": 25.5,
      "sign": false,
      "blsb": false,
-     "nullmin": null
+     "nullmin": null,
+     "nullmax": null
     },
     {
      "id": "MITSUBISHI_O_E_P_C_O_O_P_3",
      "name": "Corrección del inyector 3",
      "group": "Combustible",
+     "role": null,
      "unit": "",
      "conv": null,
      "bix": 16,
@@ -713,7 +779,8 @@
      "max": 25.5,
      "sign": false,
      "blsb": false,
-     "nullmin": null
+     "nullmin": null,
+     "nullmax": null
     }
    ]
   },
@@ -728,6 +795,7 @@
      "id": "MITSUBISHI_EGR_VALVE_DUTY",
      "name": "Apertura de la válvula EGR",
      "group": "Motor",
+     "role": null,
      "unit": "%",
      "conv": null,
      "bix": 8,
@@ -739,7 +807,8 @@
      "max": 100,
      "sign": false,
      "blsb": false,
-     "nullmin": null
+     "nullmin": null,
+     "nullmax": null
     }
    ]
   },
@@ -754,6 +823,7 @@
      "id": "MITSUBISHI_FUEL_T",
      "name": "Temperatura del combustible",
      "group": "Combustible",
+     "role": null,
      "unit": "°C",
      "conv": null,
      "bix": 32,
@@ -765,7 +835,8 @@
      "max": 215,
      "sign": false,
      "blsb": false,
-     "nullmin": null
+     "nullmin": null,
+     "nullmax": null
     }
    ]
   },
@@ -780,6 +851,7 @@
      "id": "MITSUBISHI_FUEL_RAIL_PRES",
      "name": "Presión del riel de combustible",
      "group": "Combustible",
+     "role": null,
      "unit": "bar",
      "conv": "psi_bar",
      "bix": 8,
@@ -791,7 +863,8 @@
      "max": 36985.2,
      "sign": false,
      "blsb": false,
-     "nullmin": null
+     "nullmin": null,
+     "nullmax": null
     }
    ]
   },
@@ -806,6 +879,7 @@
      "id": "MITSUBISHI_EXH_GAS_T_AFTER_DPF",
      "name": "Escape después del filtro",
      "group": "Escape",
+     "role": null,
      "unit": "°C",
      "conv": null,
      "bix": 16,
@@ -817,7 +891,8 @@
      "max": 1075,
      "sign": false,
      "blsb": false,
-     "nullmin": null
+     "nullmin": null,
+     "nullmax": null
     }
    ]
   },
@@ -832,6 +907,7 @@
      "id": "MITSUBISHI_FUEL_RAIL_PRES_7E0_C2",
      "name": "Presión del riel (lectura 2)",
      "group": "Combustible",
+     "role": null,
      "unit": "bar",
      "conv": "psi_bar",
      "bix": 24,
@@ -843,12 +919,14 @@
      "max": 29007,
      "sign": false,
      "blsb": false,
-     "nullmin": null
+     "nullmin": null,
+     "nullmax": null
     },
     {
      "id": "MITSUBISHI_FUEL_RAIL_VALVE_DUTY",
      "name": "Válvula reguladora del riel",
      "group": "Combustible",
+     "role": null,
      "unit": "%",
      "conv": null,
      "bix": 32,
@@ -860,7 +938,8 @@
      "max": 100,
      "sign": false,
      "blsb": false,
-     "nullmin": null
+     "nullmin": null,
+     "nullmax": null
     }
    ]
   },
@@ -875,6 +954,7 @@
      "id": "MITSUBISHI_BP_7E0_C4",
      "name": "Presión del turbo (lectura 2)",
      "group": "Motor",
+     "role": null,
      "unit": "bar",
      "conv": "psi_bar",
      "bix": 24,
@@ -886,7 +966,8 @@
      "max": 43.51,
      "sign": false,
      "blsb": false,
-     "nullmin": null
+     "nullmin": null,
+     "nullmax": null
     }
    ]
   },
@@ -901,6 +982,7 @@
      "id": "MITSUBISHI_INPUT_VSS",
      "name": "Giro de entrada de la caja",
      "group": "Caja",
+     "role": null,
      "unit": "rpm",
      "conv": null,
      "bix": 8,
@@ -912,12 +994,14 @@
      "max": 32767.5,
      "sign": false,
      "blsb": false,
-     "nullmin": null
+     "nullmin": null,
+     "nullmax": null
     },
     {
      "id": "MITSUBISHI_OUTPUT_VSS",
      "name": "Giro de salida de la caja",
      "group": "Caja",
+     "role": null,
      "unit": "rpm",
      "conv": null,
      "bix": 24,
@@ -929,12 +1013,14 @@
      "max": 32767.5,
      "sign": false,
      "blsb": false,
-     "nullmin": null
+     "nullmin": null,
+     "nullmax": null
     },
     {
      "id": "MITSUBISHI_ATF_T",
      "name": "Temperatura del aceite de la caja",
      "group": "Caja",
+     "role": "atf",
      "unit": "°C",
      "conv": null,
      "bix": 40,
@@ -946,12 +1032,14 @@
      "max": 215,
      "sign": false,
      "blsb": false,
-     "nullmin": null
+     "nullmin": null,
+     "nullmax": null
     },
     {
      "id": "MITSUBISHI_SLIP_AT_VSS_7E1_02",
      "name": "Deslizamiento en la caja",
      "group": "Caja",
+     "role": null,
      "unit": "rpm",
      "conv": null,
      "bix": 64,
@@ -963,7 +1051,8 @@
      "max": 204,
      "sign": false,
      "blsb": false,
-     "nullmin": null
+     "nullmin": null,
+     "nullmax": null
     }
    ]
   },
@@ -978,6 +1067,7 @@
      "id": "MITSUBISHI_CURRENT_GEAR_AT_RATIO",
      "name": "Relación de la marcha",
      "group": "Caja",
+     "role": null,
      "unit": "",
      "conv": null,
      "bix": 32,
@@ -989,12 +1079,14 @@
      "max": 2.55,
      "sign": false,
      "blsb": false,
-     "nullmin": null
+     "nullmin": null,
+     "nullmax": null
     },
     {
      "id": "MITSUBISHI_AT_ATF_T",
      "name": "Temperatura del aceite de la caja (lectura 2)",
      "group": "Caja",
+     "role": "atf",
      "unit": "°C",
      "conv": null,
      "bix": 72,
@@ -1006,7 +1098,8 @@
      "max": 200,
      "sign": false,
      "blsb": false,
-     "nullmin": null
+     "nullmin": null,
+     "nullmax": null
     }
    ]
   },
@@ -1021,6 +1114,7 @@
      "id": "MITSUBISHI_AT_CUR_GEAR",
      "name": "Marcha actual",
      "group": "Caja",
+     "role": null,
      "unit": "",
      "conv": null,
      "bix": 0,
@@ -1032,7 +1126,8 @@
      "max": 255,
      "sign": false,
      "blsb": false,
-     "nullmin": null
+     "nullmin": null,
+     "nullmax": null
     }
    ]
   },
@@ -1047,6 +1142,7 @@
      "id": "MITSUBISHI_CVT_OIL_DEGRADATION",
      "name": "Desgaste del aceite CVT",
      "group": "Caja",
+     "role": "cvt_oil",
      "unit": "",
      "conv": null,
      "bix": 224,
@@ -1058,7 +1154,8 @@
      "max": 65535,
      "sign": false,
      "blsb": false,
-     "nullmin": null
+     "nullmin": null,
+     "nullmax": null
     }
    ]
   },
@@ -1073,6 +1170,7 @@
      "id": "MITSUBISHI_T_M_T",
      "name": "Temperatura de la caja",
      "group": "Caja",
+     "role": "atf",
      "unit": "°C",
      "conv": null,
      "bix": 0,
@@ -1084,7 +1182,8 @@
      "max": 205,
      "sign": false,
      "blsb": false,
-     "nullmin": null
+     "nullmin": null,
+     "nullmax": null
     }
    ]
   }

@@ -1,5 +1,5 @@
-mitsubishi.json es una selección y traducción al español de los datos de OBDb/Mitsubishi
-(https://github.com/OBDb/Mitsubishi), con licencia Creative Commons Atribución-CompartirIgual 4.0
-(CC BY-SA 4.0, https://creativecommons.org/licenses/by-sa/4.0/). Este archivo derivado se distribuye
-con la misma licencia. Se regenera con: python3 tools/obdb_mitsubishi.py <copia de OBDb/Mitsubishi>
+mitsubishi.json y suzuki.json son una selección y traducción al español de los datos de OBDb/Mitsubishi y OBDb/Suzuki
+(https://github.com/OBDb), con licencia Creative Commons Atribución-CompartirIgual 4.0
+(CC BY-SA 4.0, https://creativecommons.org/licenses/by-sa/4.0/). Estos archivos derivados se distribuyen
+con la misma licencia. Se regeneran con: python3 tools/obdb_brands.py <carpeta con las copias de OBDb/Mitsubishi y OBDb/Suzuki>
 El resto del código de Faro no está sujeto a esa licencia.

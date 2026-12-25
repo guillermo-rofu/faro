@@ -15,7 +15,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import cl.faro.brand.BrandCatalog
 import cl.faro.brand.BrandLevel
 import cl.faro.monitor.UiState
 import cl.faro.ui.components.SectionCard
@@ -26,16 +25,16 @@ import cl.faro.ui.theme.InfoColor
 import cl.faro.ui.theme.TextMuted
 import cl.faro.ui.theme.Warn
 
-/** Datos propios de Mitsubishi (servicio 21 de fábrica), leídos con la base abierta OBDb. */
+/** Datos de fábrica de la marca (servicios 21/22), leídos con la base abierta OBDb. */
 @Composable
 fun BrandPanel(state: UiState) {
     val brand = state.brand ?: return
     LazyColumn(state = rememberTabListState(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item {
-            SectionCard(title = "Datos de fábrica de Mitsubishi") {
+            SectionCard(title = "Datos de fábrica de ${brand.brand}") {
                 Text(
                     "Además del estándar OBD2, Faro le pide a los computadores de tu auto datos que solo usan los escáneres de la marca: " +
-                        "temperatura de la caja, presión del riel, kilometraje del tablero, giro de cada rueda y más. Solo lectura.",
+                        "kilometraje de varios computadores, temperatura de la caja, giro de cada rueda, neumáticos y más. Solo lectura.",
                     style = MaterialTheme.typography.bodySmall, color = TextMuted,
                 )
                 if (brand.exploring) {
@@ -76,7 +75,7 @@ fun BrandPanel(state: UiState) {
         }
         item {
             Text(
-                "Experimental: un mismo comando puede significar otra cosa en otro modelo; si un valor no tiene sentido, ignóralo. " + BrandCatalog.CREDIT,
+                "Experimental: un mismo comando puede significar otra cosa en otro modelo; si un valor no tiene sentido, ignóralo. " + brand.credit,
                 style = MaterialTheme.typography.bodySmall, color = InfoColor,
             )
         }

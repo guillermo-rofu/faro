@@ -687,9 +687,10 @@ object MonitorManager {
             step("codes", StepStatus.DONE, if (nCodes == 0) "Ningún aviso guardado" else "$nCodes ${if (nCodes == 1) "aviso" else "avisos"} guardados")
             message("Buscando el kilometraje…")
             step("km", StepStatus.ACTIVE)
-            val mitsu = !t.isSimulated && elm.canScanModules && cl.faro.brand.BrandCatalog.isMitsubishi(_state.value.profile.make, vin)
+            // catálogo de datos de fábrica de la marca (Mitsubishi, Suzuki…), si lo hay
+            val brandProfile = if (!t.isSimulated && elm.canScanModules) cl.faro.brand.BrandCatalog.forVehicle(_state.value.profile.make, vin) else null
             val odo = runCatching { elm.readOdometer(pids, _state.value.profile.make) }.getOrNull()
-                ?: if (mitsu) runCatching { brandOdometer(elm) }.getOrNull() else null
+                ?: brandProfile?.let { bp -> runCatching { brandOdometer(elm, bp) }.getOrNull() }
             _state.update { it.copy(odometer = odo) }
             step("km", if (odo != null) StepStatus.DONE else StepStatus.SKIPPED,
                 odo?.let { "${cl.faro.purchase.MileageCheck.fmt(it.km)} km · ${it.source}" } ?: "Tu auto no lo entrega; puedes anotar el del tablero")
@@ -763,14 +764,14 @@ object MonitorManager {
                 }
                 if (guided == null && cycle % 120 == 60) readCodes(elm)
 
-                // Datos propios de Mitsubishi: se exploran una vez por sesión y luego se leen de a poco
-                if (mitsu && guided == null && cycle >= 30) {
+                // Datos de fábrica de la marca: se exploran una vez por sesión y luego se leen de a poco
+                if (brandProfile != null && guided == null && cycle >= 30) {
                     val now = System.currentTimeMillis()
                     val bs = _state.value.brand
                     if (bs == null) {
-                        _state.update { it.copy(brand = cl.faro.brand.BrandState(exploring = true)) }
-                        val got = runCatching { elm.readBrand(cl.faro.brand.BrandCatalog.mitsubishi, probe = true) }.getOrDefault(emptyMap())
-                        mergeBrand(got, latest, wheelHistory, supported = got.keys.toList())
+                        _state.update { it.copy(brand = cl.faro.brand.BrandState(brand = brandProfile.name, exploring = true, credit = brandProfile.credit)) }
+                        val got = runCatching { elm.readBrand(brandProfile.commands, probe = true) }.getOrDefault(emptyMap())
+                        mergeBrand(brandProfile, got, latest, wheelHistory, supported = got.keys.toList())
                         brandFast = now + 15_000; brandSlow = now + 120_000; brandWheels = now + 4_000
                     } else if (bs.supported.isNotEmpty()) {
                         val moving = (latest[Sensor.SPEED] ?: 0.0) > 25
@@ -784,7 +785,7 @@ object MonitorManager {
                         if (due.isNotEmpty()) {
                             brandWheels = now + 4_000
                             val got = runCatching { elm.readBrand(due) }.getOrDefault(emptyMap())
-                            mergeBrand(got, latest, wheelHistory)
+                            mergeBrand(brandProfile, got, latest, wheelHistory)
                         }
                     }
                 }
@@ -826,36 +827,34 @@ object MonitorManager {
         }
     }
 
-    /** Kilometraje desde el tablero, el ABS o el control de tracción (comandos propios de Mitsubishi). */
-    private suspend fun brandOdometer(elm: Elm327): cl.faro.obd.OdometerReading? {
-        val values = elm.readBrand(cl.faro.brand.BrandCatalog.odometerCommands(), probe = true).values.fold(emptyMap<String, Double>()) { a, m -> a + m }
-        val order = listOf(
-            "MITSUBISHI_ODO" to "Tablero (Mitsubishi)",
-            "MITSUBISHI_CROSS_AWC_ODO" to "Control de tracción (Mitsubishi)",
-            "MITSUBISHI_ODO_784" to "ABS (Mitsubishi)",
-        )
-        return order.firstNotNullOfOrNull { (id, src) -> values[id]?.takeIf { it in 1.0..2_000_000.0 }?.let { cl.faro.obd.OdometerReading(it.toInt(), src) } }
+    /** Kilometraje desde el tablero u otro computador, con los comandos de fábrica de la marca. Se prefiere el tablero. */
+    private suspend fun brandOdometer(elm: Elm327, bp: cl.faro.brand.BrandProfile): cl.faro.obd.OdometerReading? {
+        val values = elm.readBrand(bp.odometerCommands(), probe = true).values.fold(emptyMap<String, Double>()) { a, m -> a + m }
+        val found = cl.faro.brand.BrandRules.odometers(values, bp.signals)
+        val best = found.firstOrNull { it.first == "el tablero" } ?: found.firstOrNull() ?: return null
+        return cl.faro.obd.OdometerReading(best.second, "${best.first.replaceFirstChar { it.uppercase() }} (${bp.name})")
     }
 
     private fun mergeBrand(
+        bp: cl.faro.brand.BrandProfile,
         got: Map<cl.faro.brand.BrandCommand, Map<String, Double>>,
         latest: Map<Sensor, Double>,
         wheelHistory: ArrayDeque<List<Double>>,
         supported: List<cl.faro.brand.BrandCommand>? = null,
     ) {
         val fresh = got.values.fold(emptyMap<String, Double>()) { a, m -> a + m }
-        cl.faro.brand.BrandRules.wheels(fresh)?.let { w ->
+        cl.faro.brand.BrandRules.wheels(fresh, bp.signals)?.let { w ->
             wheelHistory.addLast(w)
             while (wheelHistory.size > 20) wheelHistory.removeFirst()
         }
         _state.update { st ->
-            val prev = st.brand ?: cl.faro.brand.BrandState()
+            val prev = st.brand ?: cl.faro.brand.BrandState(brand = bp.name, credit = bp.credit)
             val values = prev.values + fresh
             val obdKm = latest[Sensor.ODOMETER]?.toInt()
             st.copy(
                 brand = prev.copy(
                     supported = supported ?: prev.supported, values = values, exploring = false,
-                    findings = cl.faro.brand.BrandRules.evaluate(values, obdKm, wheelHistory.toList()),
+                    findings = cl.faro.brand.BrandRules.evaluate(values, bp.signals, obdKm, wheelHistory.toList()),
                 ),
             )
         }

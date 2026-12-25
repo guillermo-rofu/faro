@@ -139,10 +139,11 @@ fun PurchaseScreen(state: UiState, onConnect: () -> Unit) {
             }
         }
         // kilometrajes de distintos computadores que no coinciden (datos de fábrica Mitsubishi)
-        state.brand?.findings?.firstOrNull { it.id == "odo_mismatch" }?.let { f ->
+        // y señales de que se borraron fallas o se desconectó la batería justo antes de vender
+        state.brand?.findings?.filter { it.id in setOf("odo_mismatch", "dtc_cleared", "bat_disconnected") }?.forEach { f ->
             item {
-                SectionCard(title = "Alerta: kilometraje") {
-                    Text(f.title, style = MaterialTheme.typography.titleMedium, color = Crit)
+                SectionCard(title = if (f.id == "odo_mismatch") "Alerta: kilometraje" else "Ojo antes de comprar") {
+                    Text(f.title, style = MaterialTheme.typography.titleMedium, color = if (f.id == "odo_mismatch") Crit else Warn)
                     Text(f.detail, style = MaterialTheme.typography.bodyMedium)
                 }
             }
