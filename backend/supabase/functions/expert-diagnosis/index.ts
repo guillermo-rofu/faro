@@ -82,6 +82,7 @@ export function buildPrompt(v: Vehicle, km: number | null, s: Obj): string {
     return `  ${str(o.name, 60)} [${str(o.address, 6)}]: ${codes.length ? codes.join("; ") : "sin códigos"}`;
   });
   const symptoms = strs(s.symptoms, 10, 80);
+  const symptomsText = str(s.symptomsText, 600);
   const local = arr(s.localFindings).slice(0, 14).map((f) => {
     const o = (f ?? {}) as Obj;
     const id = str(o.id, 40);
@@ -106,7 +107,8 @@ CÓDIGOS: guardados ${strs(dtc.stored, 20, 8).join(", ") || "ninguno"} · pendie
 Check engine: ${mon.milOn === true ? "ENCENDIDO" : "apagado"} · autodiagnósticos incompletos: ${fmt(mon.incomplete)} de ${fmt(mon.available)}
 ${tests.length ? `AUTODIAGNÓSTICO DE LA ECU (modo 06):\n${tests.join("\n")}` : "AUTODIAGNÓSTICO DE LA ECU: no disponible"}
 ${modules.length ? `OTROS MÓDULOS DEL AUTO (escaneo UDS/KWP; B = carrocería, C = chasis, U = red, el sufijo es el tipo de falla):\n${modules.join("\n")}` : "OTROS MÓDULOS: no se escanearon"}
-${symptoms.length ? `SÍNTOMAS QUE NOTA EL DUEÑO: ${symptoms.join("; ")}. Para cada uno, di si los datos lo explican (y con qué), si no lo muestran, o qué revisar fuera del escáner (ruidos mecánicos, frenos, suspensión). Inclúyelos en "story".` : "SÍNTOMAS QUE NOTA EL DUEÑO: no informó ninguno"}
+${symptomsText ? `EL DUEÑO LO DESCRIBE ASÍ: """${symptomsText}"""
+` : ""}${symptoms.length ? `SÍNTOMAS QUE NOTA EL DUEÑO: ${symptoms.join("; ")}. Para cada uno, di si los datos lo explican (y con qué), si no lo muestran, o qué revisar fuera del escáner (ruidos mecánicos, frenos, suspensión). Inclúyelos en "story".` : "SÍNTOMAS QUE NOTA EL DUEÑO: no informó ninguno"}
 ${guided.length ? `PRUEBAS GUIADAS HECHAS:\n${guided.join("\n")}` : "PRUEBAS GUIADAS: ninguna"}
 ${local.length ? `LO QUE YA DETECTÓ EL TELÉFONO (reglas, PATTERN = patrón cruzado, TREND = tendencia entre sesiones, SELF_TEST = modo 06, CODE = código):\n${local.join("\n")}` : "MOTOR DE REGLAS Y PATRONES: sin hallazgos"}
 ${health ? `PUNTAJE INTEGRAL DEL TELÉFONO: ${Math.round(num(health.score) ?? 0)}/100 — ${str(health.explanation, 200)}${str(health.coverage, 80) ? ` (cobertura: ${str(health.coverage, 80)})` : ""}\n${systems.join("\n")}` : ""}
@@ -183,12 +185,55 @@ function parseStory(v: unknown): Story | null {
   return story.headline && story.noticed ? story : null;
 }
 
+// ------------------------------------------------------------------------------------------------ síntomas en palabras
+/** Síntomas que la app sabe vigilar (mismas claves que Symptoms.kt). */
+export const SYMPTOM_KEYS = [
+  "squeal_turn", "click_turn", "slipping", "harsh_shift", "low_power", "hard_start", "rough_idle",
+  "high_fuel", "smoke", "overheat", "battery", "vibration", "brake_noise", "warning_light",
+] as const;
+
+export function buildTriagePrompt(v: Vehicle, text: string): string {
+  return `Eres un maestro mecánico. El dueño de este auto describe con sus palabras lo que nota. Tu trabajo es traducirlo a la lista cerrada de síntomas que Faro sabe vigilar con un escáner OBD2, para que el escáner ponga énfasis en esos sistemas.
+
+AUTO: ${describeVehicle(v)}
+LO QUE DICE EL DUEÑO: """${text}"""
+
+SÍNTOMAS POSIBLES (usa solo estas claves): squeal_turn = chillido al doblar o al acelerar; click_turn = golpeteo tac-tac al doblar; slipping = sube de revoluciones pero no avanza; harsh_shift = cambios bruscos o tardíos; low_power = pierde fuerza; hard_start = le cuesta partir; rough_idle = tiembla detenido; high_fuel = gasta más combustible; smoke = humo por el escape; overheat = sube la temperatura; battery = se descarga la batería o luz de batería; vibration = vibra a cierta velocidad; brake_noise = ruido al frenar; warning_light = se encendió una luz en el tablero.
+
+Responde SOLO un JSON:
+{"symptoms":["<clave>", …] (0 a 4, solo las que de verdad calzan),
+ "summary":"<lo que entendiste, en 1 o 2 frases simples, tuteando, sin siglas>",
+ "questions":["<pregunta corta que ayudaría a distinguir la causa>", …] (0 a 2),
+ "outside":"<si parte del problema no lo ve un escáner (ruidos de suspensión, frenos, neumáticos), dilo en 1 frase; si no, vacío>",
+ "urgent": true|false (true solo si es peligroso seguir manejando: frenos que fallan, temperatura al rojo, humo blanco espeso, olor a combustible, dirección que se pone muy dura)}`;
+}
+
+export function parseTriage(o: Obj): { symptoms: string[]; summary: string; questions: string[]; outside: string; urgent: boolean } {
+  const allowed = new Set<string>(SYMPTOM_KEYS);
+  return {
+    symptoms: [...new Set(strs(o.symptoms, 6, 20).filter((k) => allowed.has(k)))].slice(0, 4),
+    summary: str(o.summary, 300),
+    questions: strs(o.questions, 2, 160),
+    outside: str(o.outside, 240),
+    urgent: o.urgent === true,
+  };
+}
+
 export async function handler(req: Request): Promise<Response> {
   if (!authorized(req)) return json({ error: "No autorizado" }, 401);
   const body = await readJson(req);
   if (!body) return json({ error: "POST con JSON requerido" }, 400);
   const v = parseVehicle(body.vehicle);
   if (!v) return json({ error: "Falta el vehículo" }, 400);
+  if (body.mode === "triage") {
+    const text = str(body.text, 600);
+    if (text.length < 3) return json({ error: "Describe lo que notas" }, 400);
+    const r = await askGemini(buildTriagePrompt(v, text), 40_000);
+    if (!r) return json({ error: "La IA no respondió", aiStatus: lastGeminiError || "sin respuesta" }, 502);
+    const p = extractJson(r.text);
+    if (!p) return json({ error: "La IA respondió en un formato inesperado", aiStatus: "formato" }, 502);
+    return json({ ...parseTriage(p), model: r.model, aiStatus: "ok" });
+  }
   const summary = (body.summary ?? {}) as Obj;
   if (JSON.stringify(summary).length > 60_000) return json({ error: "Resumen demasiado grande" }, 413);
   const km = num(body.km);

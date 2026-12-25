@@ -660,3 +660,18 @@ test("mecánico experto: pide el relato para el dueño y lo devuelve saneado", a
   assert.equal(r.story.headline, "Tu Montero anda, pero conviene revisar el filtro de petróleo.");
   assert.equal(r.story.light, "amarillo", "color desconocido → amarillo");
 });
+
+test("síntomas en palabras: Gemini los traduce a la lista cerrada y se descartan claves inventadas", async () => {
+  geminiReply = JSON.stringify({
+    symptoms: ["squeal_turn", "inventado", "squeal_turn"], summary: "Chilla cuando doblas acelerando.",
+    questions: ["¿Chilla también con el auto detenido al girar el volante?"], outside: "", urgent: false,
+  });
+  const r = await (await expert.handler(post({ mode: "triage", vehicle: montero2015, text: "cuando acelero y doblo suena un chillido muy feo" }))).json();
+  assert.deepEqual(r.symptoms, ["squeal_turn"]);
+  assert.equal(r.urgent, false);
+  assert.equal(r.questions.length, 1);
+  const prompt = seenBodies.filter((b) => b.includes("palabras lo que nota")).at(-1) ?? "";
+  assert.ok(prompt.includes("chillido muy feo"));
+  const bad = await expert.handler(post({ mode: "triage", vehicle: montero2015, text: "" }));
+  assert.equal(bad.status, 400);
+});

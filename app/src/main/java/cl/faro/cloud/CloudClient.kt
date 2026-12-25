@@ -156,6 +156,21 @@ class CloudClient(private val baseUrl: String, private val anonKey: String) {
         }
     }
 
+    /** Lo que el dueño escribió, traducido por la IA a los síntomas que Faro sabe vigilar. */
+    fun triageSymptoms(profile: VehicleProfile, text: String): Pair<cl.faro.diagnosis.SymptomTriage?, String> {
+        val body = buildJsonObject { put("mode", "triage"); put("vehicle", vehicleJson(profile)); put("text", text.take(600)) }
+        val (code, res) = callWithError("expert-diagnosis", body, 45_000)
+        if (code in 200..299 && res != null) {
+            val ids = (res["symptoms"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.content } ?: emptyList()
+            val questions = (res["questions"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.content } ?: emptyList()
+            return cl.faro.diagnosis.SymptomTriage(
+                ids.filter { cl.faro.diagnosis.Symptoms.byId(it) != null }, res.str("summary"), questions,
+                res.str("outside"), (res["urgent"] as? JsonPrimitive)?.content == "true", fromAi = true,
+            ) to ""
+        }
+        return null to when (code) { 0 -> "Sin conexión con el servidor de Faro."; 404 -> "Falta crear la función expert-diagnosis en Supabase."; else -> "La IA no pudo responder." }
+    }
+
     /** Precios de mercado (cotizaciones reales > IA con búsqueda web > referencia) para varias reparaciones. */
     fun estimatePrices(profile: VehicleProfile, repairKeys: Collection<String>, currentYear: Int, region: String = "Santiago"): Map<String, MarketPrice> {
         if (repairKeys.isEmpty()) return emptyMap()

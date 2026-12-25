@@ -173,6 +173,10 @@ data class UiState(
     val odometer: cl.faro.obd.OdometerReading? = null,
     /** Síntomas que marcó el dueño: enfocan la lectura y se cruzan con el diagnóstico. */
     val symptoms: Set<String> = emptySet(),
+    /** Lo que el dueño escribió y lo que Faro entendió (IA o palabras clave). */
+    val symptomsText: String = "",
+    val triage: cl.faro.diagnosis.SymptomTriage? = null,
+    val triageLoading: Boolean = false,
     /** Pasos de la conexión, contados en simple mientras Faro revisa el auto. */
     val scanSteps: List<ScanStep> = emptyList(),
     // Cotizaciones de talleres
@@ -913,7 +917,7 @@ object MonitorManager {
         }
         val input = AnalysisInput(snapshot, st.storedDtcs, st.pendingDtcs, st.monitor, st.profile, st.ranges, st.permanentDtcs, st.selfTests.orEmpty(), trendPoints(st.history))
         val summary = cl.faro.diagnosis.ExpertSummary.build(input, st.analysis, st.selfTests, st.guidedResults, st.protocol, st.modules,
-            st.symptoms.mapNotNull { cl.faro.diagnosis.Symptoms.byId(it)?.label })
+            st.symptoms.mapNotNull { cl.faro.diagnosis.Symptoms.byId(it)?.label }, st.symptomsText)
         val km = st.mileage(currentYear()).bestKm
         _state.update { it.copy(expertLoading = true, expertMessage = "") }
         scope.launch(Dispatchers.IO) {
@@ -991,6 +995,20 @@ object MonitorManager {
     }
 
     fun cancelGuided() = _state.update { it.copy(guided = null) }
+
+    /** Traduce lo que escribió el dueño a síntomas que el escáner vigila: con IA si hay servidor, si no con palabras clave. */
+    fun analyzeSymptoms(text: String) {
+        val t = text.trim()
+        if (t.length < 3 || _state.value.triageLoading) return
+        _state.update { it.copy(symptomsText = t, triageLoading = true) }
+        scope.launch(Dispatchers.IO) {
+            val local = cl.faro.diagnosis.Symptoms.match(t)
+            val triage = if (cloud.enabled) cloud.triageSymptoms(_state.value.profile, t).first ?: local else local
+            _state.update { it.copy(triage = triage, symptoms = triage.ids.toSet(), triageLoading = false) }
+        }
+    }
+
+    fun clearSymptoms() = _state.update { it.copy(symptoms = emptySet(), symptomsText = "", triage = null) }
 
     fun toggleSymptom(id: String) = _state.update { st ->
         st.copy(symptoms = if (id in st.symptoms) st.symptoms - id else st.symptoms + id)

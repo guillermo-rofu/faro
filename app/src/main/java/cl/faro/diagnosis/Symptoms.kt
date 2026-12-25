@@ -19,6 +19,16 @@ data class Symptom(
 
 enum class CheckStatus { CONFIRMED, NOT_SEEN, PENDING }
 
+/** Lo que Faro entendió de la descripción del dueño. */
+data class SymptomTriage(
+    val ids: List<String>,
+    val summary: String,
+    val questions: List<String> = emptyList(),
+    val outside: String = "",
+    val urgent: Boolean = false,
+    val fromAi: Boolean = false,
+)
+
 data class SymptomCheck(val symptom: Symptom, val status: CheckStatus, val lines: List<String>)
 
 object Symptoms {
@@ -71,6 +81,33 @@ object Symptoms {
     )
 
     fun byId(id: String) = all.firstOrNull { it.id == id }
+
+    /** Palabras que delatan cada síntoma, para entender la descripción sin internet. */
+    private val KEYWORDS: Map<String, List<String>> = mapOf(
+        "squeal_turn" to listOf("chill", "rechin", "chirri", "silb", "correa"),
+        "click_turn" to listOf("tac", "golpete", "clic", "clac", "homocin"),
+        "slipping" to listOf("patin", "revoluciona", "no avanza", "se acelera solo", "embrague"),
+        "harsh_shift" to listOf("cambio", "caja", "brusco", "tirón", "tiron", "pega"),
+        "low_power" to listOf("fuerza", "potencia", "subida", "no tira", "lento", "debil", "débil"),
+        "hard_start" to listOf("partir", "arranca", "arrancar", "parte mal", "no parte"),
+        "rough_idle" to listOf("tiembla", "ralent", "detenido vibra", "inestable"),
+        "high_fuel" to listOf("gasta", "consumo", "rinde", "bencina", "petróleo", "petroleo"),
+        "smoke" to listOf("humo", "humea"),
+        "overheat" to listOf("temperatura", "calienta", "hierve", "recalienta"),
+        "battery" to listOf("bater", "descarga", "alternador"),
+        "vibration" to listOf("vibra", "volante tiembla", "balance"),
+        "brake_noise" to listOf("fren"),
+        "warning_light" to listOf("luz", "testigo", "check", "tablero"),
+    )
+
+    /** Respaldo sin internet: busca palabras clave en lo que escribió el dueño. */
+    fun match(text: String): SymptomTriage {
+        val t = text.lowercase()
+        val ids = KEYWORDS.filter { (_, words) -> words.any { it in t } }.keys.toMutableList()
+        if ("squeal_turn" in ids && "brake_noise" in ids && "fren" !in t.replace("frenos", "fren")) ids -= "brake_noise"
+        if ("vibration" in ids && "rough_idle" in ids && "detenid" !in t) ids -= "rough_idle"
+        return SymptomTriage(ids.take(4), if (ids.isEmpty()) "No reconocimos síntomas conocidos en lo que escribiste." else "Entendimos: " + ids.mapNotNull { byId(it)?.label?.lowercase() }.joinToString(", ") + ".")
+    }
 
     /** Sensores a leer en cada vuelta por los síntomas marcados. */
     fun focusSensors(ids: Collection<String>): Set<Sensor> = ids.mapNotNull(::byId).flatMap { it.focus }.toSet()

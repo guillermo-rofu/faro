@@ -83,8 +83,10 @@ object ExpertSummary {
         protocol: String,
         modules: List<cl.faro.obd.EcuModule>? = null,
         symptoms: List<String> = emptyList(),
+        symptomsText: String = "",
     ): JsonObject = buildJsonObject {
         if (symptoms.isNotEmpty()) putJsonArray("symptoms") { symptoms.forEach { add(JsonPrimitive(it)) } }
+        if (symptomsText.isNotBlank()) put("symptomsText", symptomsText.take(600))
         val running = input.samples.filter { (it[Sensor.RPM] ?: 0.0) > 400 }
         val minutes = if (running.size >= 2) (running.last().t - running.first().t) / 60_000.0 else 0.0
         put("runMinutes", r(minutes))

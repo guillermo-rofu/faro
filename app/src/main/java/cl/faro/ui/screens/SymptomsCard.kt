@@ -9,8 +9,21 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.InputChip
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.font.FontWeight
+import cl.faro.ui.theme.Crit
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -35,28 +48,64 @@ import cl.faro.ui.theme.Warn
  * "¿Qué le notas al auto?": el dueño marca síntomas; Faro vigila más seguido los sensores relacionados,
  * recomienda las pruebas que los confirman o descartan, y cruza cada síntoma con lo que vio.
  */
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun SymptomsCard(state: UiState) {
     val available = remember(state.profile, state.supported) { GuidedTests.available(state.profile, state.supported) }
     val checks = remember(state.symptoms, state.analysis, state.guidedResults, available) {
         Symptoms.check(state.symptoms, state.analysis, state.guidedResults, available)
     }
+    var text by remember(state.symptomsText) { mutableStateOf(state.symptomsText) }
     SectionCard(title = "¿Qué le notas al auto?") {
         Text(
-            "Marca lo que sientes o escuchas. Faro vigila más de cerca esos sistemas y te dice si los datos lo confirman o lo descartan.",
+            "Cuéntalo con tus palabras, como se lo dirías a un mecánico. Faro lo entiende, vigila más de cerca esos sistemas y te dice si los datos lo confirman o lo descartan.",
             style = MaterialTheme.typography.bodyMedium, color = TextMuted,
         )
         Spacer(Modifier.height(10.dp))
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Symptoms.all.forEach { s ->
-                val on = s.id in state.symptoms
-                FilterChip(
-                    selected = on, onClick = { MonitorManager.toggleSymptom(s.id) },
-                    label = { Text(s.label) },
-                    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Accent.copy(alpha = 0.18f), selectedLabelColor = Accent),
-                )
+        OutlinedTextField(
+            value = text, onValueChange = { text = it.take(600) },
+            placeholder = { Text("Ej.: cuando acelero y doblo suena un chillido muy feo") },
+            minLines = 2, maxLines = 5, modifier = Modifier.fillMaxWidth(),
+        )
+        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Button(
+                onClick = { MonitorManager.analyzeSymptoms(text) },
+                enabled = !state.triageLoading && text.trim().length >= 3,
+                colors = ButtonDefaults.buttonColors(containerColor = Accent),
+            ) { Text(if (state.triageLoading) "Entendiendo…" else if (state.triage == null) "Analizar" else "Analizar de nuevo") }
+            if (state.triage != null) TextButton(onClick = { text = ""; MonitorManager.clearSymptoms() }) { Text("Borrar") }
+        }
+        state.triage?.let { tr ->
+            Spacer(Modifier.height(12.dp))
+            if (tr.urgent) {
+                Text("Lo que describes puede ser peligroso: evita manejar y llévalo a un taller cuanto antes.", color = Crit, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(6.dp))
             }
+            if (tr.summary.isNotBlank()) Text(tr.summary, style = MaterialTheme.typography.bodyLarge)
+            if (state.symptoms.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                Text("Faro pondrá énfasis en:", style = MaterialTheme.typography.labelLarge, color = TextMuted)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    state.symptoms.mapNotNull { Symptoms.byId(it) }.forEach { s ->
+                        InputChip(
+                            selected = true, onClick = { MonitorManager.toggleSymptom(s.id) },
+                            label = { Text(s.label) },
+                            trailingIcon = { Icon(Icons.Rounded.Close, contentDescription = "Quitar", modifier = Modifier.size(16.dp)) },
+                        )
+                    }
+                }
+            }
+            tr.questions.takeIf { it.isNotEmpty() }?.let { qs ->
+                Spacer(Modifier.height(8.dp))
+                Text("Para afinar, fíjate en esto y agrégalo arriba:", style = MaterialTheme.typography.labelLarge, color = TextMuted)
+                qs.forEach { Text("• $it", style = MaterialTheme.typography.bodyMedium) }
+            }
+            if (tr.outside.isNotBlank()) {
+                Spacer(Modifier.height(6.dp))
+                Text(tr.outside, style = MaterialTheme.typography.bodyMedium, color = TextMuted)
+            }
+            if (!tr.fromAi && state.symptoms.isNotEmpty()) Text("Entendido sin internet, por palabras clave.", style = MaterialTheme.typography.bodySmall, color = TextMuted)
         }
         checks.forEach { c ->
             Spacer(Modifier.height(14.dp))

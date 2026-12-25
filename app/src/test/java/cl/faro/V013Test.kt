@@ -83,3 +83,18 @@ class SymptomsTest {
         assertTrue(c.lines.any { it.contains("homocinética") })
     }
 }
+
+class SymptomTextTest {
+    @Test fun entiendeElChillidoSinInternet() {
+        val t = Symptoms.match("cuando acelero y doblo suena un chillido muy feo")
+        assertEquals(listOf("squeal_turn"), t.ids)
+        assertTrue(t.summary.contains("chillido"))
+    }
+
+    @Test fun variasCosasALaVez() {
+        val t = Symptoms.match("le cuesta partir en las mañanas y sale humo negro")
+        assertTrue("hard_start" in t.ids && "smoke" in t.ids)
+    }
+
+    @Test fun nadaReconocible() = assertTrue(Symptoms.match("hola").ids.isEmpty())
+}
