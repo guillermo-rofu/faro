@@ -97,7 +97,12 @@ fun ModulesPanel(state: UiState) {
             item {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("${modules.size} módulos encontrados", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                    Pill(if (total == 0) "Sin fallas activas" else "$total código(s)", if (total == 0) Ok else Warn)
+                    val unreadable = modules.isNotEmpty() && modules.all { it.dtcs == null }
+                    when {
+                        unreadable -> Pill("Códigos no legibles", TextMuted)
+                        total == 0 -> Pill("Sin fallas activas", Ok)
+                        else -> Pill("$total código(s)", Warn)
+                    }
                 }
             }
             items(modules.sortedByDescending { it.activeDtcs.size }, key = { it.requestId }) { m ->
