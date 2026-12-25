@@ -43,6 +43,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -120,6 +121,12 @@ fun AppRoot() {
     val imeVisible = WindowInsets.isImeVisible
     // cada pestaña recuerda hasta dónde bajaste aunque cambies de pestaña
     val tabStates = rememberSaveableStateHolder()
+    // tocar la pestaña en la que ya estás te devuelve arriba
+    var scrollTop by remember { mutableIntStateOf(0) }
+    if (!state.settings.onboarded) {
+        cl.faro.ui.screens.OnboardingScreen(onDone = { MonitorManager.updateSettings { it.copy(onboarded = true) } })
+        return
+    }
     // "atrás" en otra pestaña vuelve a Salud en vez de cerrar la app
     BackHandler(enabled = tab != 0 && !imeVisible) { tab = 0 }
 
@@ -131,7 +138,7 @@ fun AppRoot() {
                 tabs.forEachIndexed { i, t ->
                     NavigationBarItem(
                         selected = tab == i,
-                        onClick = { tab = i },
+                        onClick = { if (tab == i) scrollTop++ else tab = i },
                         icon = { Icon(t.icon, contentDescription = t.label) },
                         label = { Text(t.label, maxLines = 1) },
                         colors = NavigationBarItemDefaults.colors(
@@ -153,6 +160,7 @@ fun AppRoot() {
         ) {
             AnimatedContent(tab, transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(90)) }, label = "tab") { t ->
             tabStates.SaveableStateProvider(t) {
+            androidx.compose.runtime.CompositionLocalProvider(cl.faro.ui.components.LocalScrollToTop provides scrollTop) {
             when (t) {
                 0 -> HomeScreen(
                     state = state,
@@ -164,6 +172,7 @@ fun AppRoot() {
                 2 -> DiagnosisScreen(state)
                 3 -> PurchaseScreen(state, onConnect = { showConnect = true })
                 else -> VehicleScreen(state)
+            }
             }
             }
             }

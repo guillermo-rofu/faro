@@ -34,7 +34,8 @@ data class AppSettings(
     val hasServiceHistory: Boolean = false,
     val votedPatterns: List<String> = emptyList(),   // patrones de VIN (11 car.) ya confirmados con un padrón desde este teléfono
     val installId: String = "",                      // aleatorio, solo para contar un voto por teléfono
-    val theme: String = "auto",                      // auto | light | dark
+    val theme: String = "auto",                      // auto | light | dark | sun
+    val onboarded: Boolean = false,                  // ya vio la bienvenida
     // datos para pedir cotizaciones (se recuerdan para no escribirlos cada vez)
     val contactName: String = "",
     val contactPhone: String = "",

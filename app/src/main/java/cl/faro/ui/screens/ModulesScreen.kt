@@ -1,5 +1,6 @@
 package cl.faro.ui.screens
 
+import cl.faro.ui.components.rememberTabListState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -55,7 +56,7 @@ fun ModulesPanel(state: UiState) {
     var confirmClear by remember { mutableStateOf<EcuModule?>(null) }
     var confirmEngine by remember { mutableStateOf(false) }
     val modules = state.modules
-    LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    LazyColumn(state = rememberTabListState(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item {
             SectionCard(title = "Escanear todos los módulos") {
                 Text(

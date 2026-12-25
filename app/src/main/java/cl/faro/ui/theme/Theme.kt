@@ -53,8 +53,19 @@ val Oceano = FaroPalette(
     carBody = Color(0xFF1C2F4A), carEdge = Color(0xFF2C4566), carGlass = Color(0xFF07101D), carRim = Color(0xFF4C6585),
 )
 
+/** "Sol" (alto contraste): fondo blanco puro, texto negro y colores más saturados, para leer dentro del auto a pleno sol. */
+val Sol = FaroPalette(
+    dark = false,
+    bg = Color(0xFFFFFFFF), surface1 = Color(0xFFFFFFFF), surface2 = Color(0xFFF0F0F0), outline = Color(0xFF8A8A8A),
+    text = Color(0xFF000000), muted = Color(0xFF2E3640),
+    accent = Color(0xFF00307A), onAccent = Color(0xFFFFFFFF), accent2 = Color(0xFF0047B3), accentSoft = Color(0xFFD6E2F5),
+    beam = Color(0xFFD0202F),
+    ok = Color(0xFF00663A), warn = Color(0xFF7A4A00), crit = Color(0xFFB00020), info = Color(0xFF2E3640),
+    carBody = Color(0xFFFFFFFF), carEdge = Color(0xFF3A3A3A), carGlass = Color(0xFF101820), carRim = Color(0xFF3A3A3A),
+)
+
 enum class ThemeMode(val code: String, val label: String) {
-    AUTO("auto", "Automático"), LIGHT("light", "Claro"), DARK("dark", "Oscuro");
+    AUTO("auto", "Automático"), LIGHT("light", "Claro"), DARK("dark", "Oscuro"), SUN("sun", "Sol (alto contraste)");
 
     companion object {
         fun of(code: String?) = entries.firstOrNull { it.code == code } ?: AUTO
@@ -69,6 +80,7 @@ object ThemeState {
     val palette: FaroPalette get() = when (mode) {
         ThemeMode.LIGHT -> Costa
         ThemeMode.DARK -> Oceano
+        ThemeMode.SUN -> Sol
         ThemeMode.AUTO -> if (systemDark) Oceano else Costa
     }
 }
@@ -120,6 +132,10 @@ private val typography = base.copy(
     headlineSmall = base.headlineSmall.copy(fontWeight = FontWeight.Bold, fontSize = 23.sp, lineHeight = 30.sp),
     bodyLarge = base.bodyLarge.copy(fontSize = 17.sp, lineHeight = 25.sp),
     bodyMedium = base.bodyMedium.copy(fontSize = 15.sp, lineHeight = 21.sp),
+    // textos chicos y etiquetas: un poco más grandes para leerlos con el teléfono en el soporte del auto
+    bodySmall = base.bodySmall.copy(fontSize = 13.5.sp, lineHeight = 19.sp),
+    labelLarge = base.labelLarge.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
+    labelMedium = base.labelMedium.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium),
 )
 
 @Composable

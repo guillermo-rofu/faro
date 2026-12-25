@@ -1,5 +1,6 @@
 package cl.faro.ui.screens
 
+import cl.faro.ui.components.rememberTabListState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -61,7 +62,7 @@ private fun levelLabel(l: TestLevel) = when (l) {
 fun TestsPanel(state: UiState) {
     val connected = state.phase == Phase.MONITORING
     val available = remember(state.profile, state.supported) { GuidedTests.available(state.profile, state.supported) }
-    LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    LazyColumn(state = rememberTabListState(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         state.guided?.let { run -> item { GuidedCard(run, state) } }
         item { SymptomsCard(state) }
 
@@ -231,7 +232,7 @@ private fun ComponentRow(component: String, list: List<TestResult>) {
 @Composable
 fun CoveragePanel(state: UiState) {
     val c = state.coverage
-    LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    LazyColumn(state = rememberTabListState(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item {
             SectionCard(title = "Lo que tu auto entrega") {
                 if (state.supportedPids.isEmpty()) {

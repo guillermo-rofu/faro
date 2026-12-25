@@ -1,6 +1,10 @@
 package cl.faro.ui.screens
 
 import androidx.compose.foundation.clickable
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -64,13 +68,17 @@ fun HomeScreen(state: UiState, onConnect: () -> Unit, onStop: () -> Unit, onOpen
     var showTech by rememberSaveable { mutableStateOf(false) }
     val scanning = state.phase == Phase.CONNECTING || (state.phase == Phase.MONITORING && a == null)
     LazyColumn(
+        state = cl.faro.ui.components.rememberTabListState(),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        item { Header(state, onConnect, onStop) }
+        // un solo botón Conectar a la vista: si está la tarjeta de bienvenida, el encabezado no repite el suyo
+        item { Header(state, onConnect, onStop, showConnect = story != null || scanning || state.phase == Phase.ERROR) }
         if (state.askWhichCar) item { WhichCarBanner(state) }
         if (state.phase == Phase.ERROR) item { ConnectionErrorCard(state, onRetry = onConnect) }
         if (scanning && state.scanSteps.isNotEmpty()) item { ScanCompanionCard(state) }
+        // mientras lee, se anticipa la forma del resultado en vez de dejar un hueco
+        if (scanning && story == null) item { cl.faro.ui.components.SkeletonResultCard() }
         if (story == null && !scanning) item { WelcomeCard(state, onConnect) }
         if (story != null) {
             item { TrafficLightCard(state, story) }
@@ -114,36 +122,36 @@ fun HomeScreen(state: UiState, onConnect: () -> Unit, onStop: () -> Unit, onOpen
 }
 
 @Composable
-private fun Header(state: UiState, onConnect: () -> Unit, onStop: () -> Unit) {
+private fun Header(state: UiState, onConnect: () -> Unit, onStop: () -> Unit, showConnect: Boolean) {
     Column {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            FaroMark(Modifier.width(46.dp).height(28.dp))
+            FaroMark(Modifier.width(40.dp).height(25.dp))
             Spacer(Modifier.width(10.dp))
-            Text("faro", style = MaterialTheme.typography.headlineMedium, letterSpacing = (-1).sp)
-        }
-        Text(
-            if (state.profile.vin.isNotBlank() || state.profile.userConfirmed) state.profile.displayName else "Configura tu vehículo en la pestaña Vehículo",
-            style = MaterialTheme.typography.bodyMedium, color = TextMuted,
-        )
-        Spacer(Modifier.height(12.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            val (text, color) = when (state.phase) {
-                Phase.IDLE -> "Desconectado" to InfoColor
-                Phase.CONNECTING -> "Conectando" to Accent2
-                Phase.MONITORING -> (if (state.simulated) "Demo en vivo" else "En vivo") to Ok
-                Phase.ERROR -> "Error" to Crit
+            Column(Modifier.weight(1f)) {
+                Text(
+                    if (state.profile.vin.isNotBlank() || state.profile.userConfirmed) state.profile.displayName else "faro",
+                    style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+                val (text, color) = when (state.phase) {
+                    Phase.IDLE -> "Desconectado" to TextMuted
+                    Phase.CONNECTING -> "Conectando…" to Accent2
+                    Phase.MONITORING -> (if (state.simulated) "Demo en vivo" else "En vivo") to Ok
+                    Phase.ERROR -> "Sin conexión" to Crit
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(8.dp).clip(androidx.compose.foundation.shape.CircleShape).background(color))
+                    Spacer(Modifier.width(6.dp))
+                    Text(text, style = MaterialTheme.typography.labelMedium, color = color)
+                }
             }
-            Pill(text, color)
-            Spacer(Modifier.weight(1f))
-            if (state.phase == Phase.MONITORING || state.phase == Phase.CONNECTING) {
-                OutlinedButton(onClick = onStop) { Text("Detener") }
-            } else {
-                Button(onClick = onConnect, colors = ButtonDefaults.buttonColors(containerColor = Accent)) { Text("Conectar") }
+            when {
+                state.phase == Phase.MONITORING || state.phase == Phase.CONNECTING -> TextButton(onClick = onStop) { Text("Detener") }
+                showConnect -> Button(onClick = onConnect, colors = ButtonDefaults.buttonColors(containerColor = Accent)) { Text("Conectar") }
             }
         }
-        if (state.phase == Phase.CONNECTING || state.phase == Phase.ERROR) {
+        if (state.phase == Phase.CONNECTING && state.message.isNotBlank()) {
             Spacer(Modifier.height(6.dp))
-            Text(state.message, style = MaterialTheme.typography.bodySmall, color = if (state.phase == Phase.ERROR) Crit else TextMuted)
+            Text(state.message, style = MaterialTheme.typography.bodySmall, color = TextMuted)
         }
     }
 }

@@ -1,5 +1,8 @@
 package cl.faro.ui.screens
 
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.foundation.clickable
 import cl.faro.ui.components.keepVisible
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -70,9 +73,28 @@ fun SymptomsCard(state: UiState) {
             MonitorManager.analyzeSymptoms(text)
         }
     }
+    var open by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    val fieldFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+    // plegada hasta que el dueño la necesite: una línea en vez de un formulario
+    if (!open && state.triage == null && state.symptomsText.isBlank() && !state.triageLoading) {
+        SectionCard {
+            Row(
+                Modifier.fillMaxWidth().clickable { open = true }.padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("¿Notas algo raro?", style = MaterialTheme.typography.titleMedium)
+                    Text("Cuéntanos con tus palabras y Faro lo vigilará de cerca.", style = MaterialTheme.typography.bodyMedium, color = TextMuted)
+                }
+                Icon(Icons.Rounded.ChevronRight, contentDescription = "Abrir", tint = TextMuted)
+            }
+        }
+        return
+    }
+    androidx.compose.runtime.LaunchedEffect(open) { if (open && text.isBlank()) runCatching { fieldFocus.requestFocus() } }
     SectionCard(title = "¿Qué le notas al auto?") {
         Text(
-            "Cuéntalo con tus palabras, como se lo dirías a un mecánico. Faro lo entiende, vigila más de cerca esos sistemas y te dice si los datos lo confirman o lo descartan.",
+            "Cuéntalo como se lo dirías a un mecánico. Faro vigilará esos sistemas y te dirá si los datos lo confirman.",
             style = MaterialTheme.typography.bodyMedium, color = TextMuted,
         )
         Spacer(Modifier.height(10.dp))
@@ -85,7 +107,7 @@ fun SymptomsCard(state: UiState) {
                 imeAction = androidx.compose.ui.text.input.ImeAction.Done,
             ),
             keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { analyze() }),
-            modifier = Modifier.keepVisible().fillMaxWidth(),
+            modifier = Modifier.keepVisible().focusRequester(fieldFocus).fillMaxWidth(),
         )
         Spacer(Modifier.height(8.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -105,7 +127,11 @@ fun SymptomsCard(state: UiState) {
             }
             if (state.triage != null) TextButton(onClick = { text = ""; MonitorManager.clearSymptoms() }) { Text("Borrar") }
         }
-        state.triage?.let { tr ->
+        if (state.triageLoading) {
+            Spacer(Modifier.height(14.dp))
+            cl.faro.ui.components.SkeletonText(3)
+        }
+        state.triage?.takeIf { !state.triageLoading }?.let { tr ->
             Spacer(Modifier.height(12.dp))
             if (tr.urgent) {
                 Text("Lo que describes puede ser peligroso: evita manejar y llévalo a un taller cuanto antes.", color = Crit, fontWeight = FontWeight.SemiBold)

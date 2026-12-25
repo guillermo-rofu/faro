@@ -135,7 +135,7 @@ private fun MasterLogin(onDone: () -> Unit) {
         item {
             SectionCard(title = "Ingresar como usuario maestro") {
                 Text(
-                    "Usa la misma cuenta del centro de control. La base de datos revisa en cada consulta que la cuenta sea administradora; nadie más puede ver este registro.",
+                    "Usa la cuenta del centro de control. Solo las cuentas administradoras pueden ver este registro.",
                     style = MaterialTheme.typography.bodyMedium, color = TextMuted,
                 )
                 Spacer(Modifier.height(12.dp))

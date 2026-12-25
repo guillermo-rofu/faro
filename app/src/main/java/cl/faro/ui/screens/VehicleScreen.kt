@@ -1,5 +1,8 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package cl.faro.ui.screens
 
+import cl.faro.ui.components.rememberTabListState
 import cl.faro.ui.components.keepVisible
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -81,7 +84,7 @@ fun VehicleScreen(state: UiState) {
     var saved by remember { mutableStateOf(false) }
     val info = remember(vin) { if (vin.length == 17) VinDecoder.decode(vin, currentYear) else null }
 
-    LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    LazyColumn(state = rememberTabListState(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item {
             Column {
                 Text("Vehículo", style = MaterialTheme.typography.headlineMedium)
@@ -229,7 +232,7 @@ fun VehicleScreen(state: UiState) {
                     Text("Leído de: ${odo.source}", style = MaterialTheme.typography.bodySmall, color = TextMuted)
                 } else {
                     Text(
-                        if (state.live.isEmpty()) "Al conectar, Faro busca el kilometraje en el computador del motor (OBD estándar y UDS) y, en Ford y Mazda, también en el tablero."
+                        if (state.live.isEmpty()) "Al conectar, Faro busca el kilometraje en el computador del auto."
                         else "Tu auto no entregó el kilometraje por diagnóstico; ingresa el del tablero para verificarlo.",
                         style = MaterialTheme.typography.bodySmall, color = TextMuted,
                     )
@@ -250,11 +253,11 @@ fun VehicleScreen(state: UiState) {
         item {
             SectionCard(title = "Apariencia") {
                 Text(
-                    "Claro se lee mejor a pleno sol; oscuro descansa la vista de noche. Automático sigue la configuración del teléfono.",
+                    "Sol es el más legible a pleno día dentro del auto. Oscuro descansa la vista de noche. Automático sigue al teléfono.",
                     style = MaterialTheme.typography.bodySmall, color = TextMuted,
                 )
                 Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ThemeMode.entries.forEach { m ->
                         FilterChip(
                             selected = ThemeState.mode == m,

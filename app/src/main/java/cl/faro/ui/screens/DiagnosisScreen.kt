@@ -1,5 +1,6 @@
 package cl.faro.ui.screens
 
+import cl.faro.ui.components.rememberTabListState
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
@@ -58,7 +59,7 @@ import kotlin.math.roundToInt
 fun DiagnosisScreen(state: UiState) {
     val context = LocalContext.current
     val a = state.analysis
-    LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    LazyColumn(state = rememberTabListState(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Column {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -85,8 +86,8 @@ fun DiagnosisScreen(state: UiState) {
                 }
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    if (state.cloudEnabled) "Prediagnóstico calculado en tu teléfono con los sensores, haya o no códigos de falla. Los precios vienen de cotizaciones reales cuando existen, o de IA con búsqueda web; el taller debe confirmarlos."
-                    else "Prediagnóstico calculado en tu teléfono con los sensores, haya o no códigos de falla. Los costos son referenciales en CLP y el taller debe confirmarlos.",
+                    if (state.cloudEnabled) "Calculado con los sensores, haya o no códigos de falla. Precios de cotizaciones reales o de IA: el taller debe confirmarlos."
+                    else "Calculado con los sensores, haya o no códigos de falla. Costos referenciales: el taller debe confirmarlos.",
                     style = MaterialTheme.typography.bodySmall, color = TextMuted,
                 )
             }

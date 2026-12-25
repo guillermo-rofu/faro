@@ -79,7 +79,7 @@ fun PadronCard(ps: PadronState) {
 
     SectionCard(title = "Identificar con el padrón") {
         Text(
-            "Saca una foto al padrón (certificado de inscripción). Faro lo lee en tu teléfono —la foto no sale de él— y busca tu versión exacta en el catálogo oficial de homologación.",
+            "Saca una foto al padrón y Faro encontrará la versión exacta de tu auto. La foto no sale de tu teléfono.",
             style = MaterialTheme.typography.bodySmall, color = TextMuted,
         )
         Spacer(Modifier.height(10.dp))

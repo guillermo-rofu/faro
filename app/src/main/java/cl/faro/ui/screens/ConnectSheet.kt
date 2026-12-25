@@ -67,7 +67,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.withTimeoutOrNull
 
-private fun requiredPermissions(): Array<String> {
+internal fun requiredPermissions(): Array<String> {
     val list = mutableListOf<String>()
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         list += Manifest.permission.BLUETOOTH_CONNECT

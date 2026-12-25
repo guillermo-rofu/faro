@@ -1,5 +1,6 @@
 package cl.faro.ui.screens
 
+import cl.faro.ui.components.rememberTabListState
 import cl.faro.ui.components.keepVisible
 import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
@@ -70,7 +71,7 @@ fun PurchaseScreen(state: UiState, onConnect: () -> Unit) {
     val mileage = MileageCheck.evaluate(ecuKm, km.toIntOrNull(), state.profile.year, year)
     val f = state.forecast
 
-    LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    LazyColumn(state = rememberTabListState(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item {
             Column {
                 Text("Comprar usado", style = MaterialTheme.typography.headlineMedium)
@@ -132,7 +133,7 @@ fun PurchaseScreen(state: UiState, onConnect: () -> Unit) {
         if (state.padron.vinCheck == cl.faro.vehicle.VinCheck.MISMATCH) item {
             SectionCard(title = "Alerta: VIN distinto") {
                 Text(
-                    "El VIN del padrón no coincide con el que entrega el computador del auto. Antes de comprar, verifica el VIN grabado en el chasis y en el parabrisas: puede ser un error de papeles o un auto adulterado.",
+                    "El VIN del padrón no coincide con el del computador del auto. Revisa el VIN del chasis y del parabrisas antes de comprar: puede ser un error de papeles o un auto adulterado.",
                     style = MaterialTheme.typography.bodySmall, color = Crit,
                 )
             }

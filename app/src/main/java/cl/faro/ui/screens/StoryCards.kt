@@ -1,5 +1,7 @@
 package cl.faro.ui.screens
 
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.foundation.layout.PaddingValues
 import android.content.Intent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -148,25 +150,41 @@ fun StoryCard(state: UiState, story: Story, onQuote: () -> Unit) {
         modifier = Modifier.animateContentSize(),
         title = if (story.source == StorySource.AI) "Lo que te diría tu mecánico (IA)" else "Lo que te diría tu mecánico",
     ) {
+        var why by androidx.compose.runtime.saveable.rememberSaveable(story.headline) { mutableStateOf(false) }
         Text(story.headline, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-        StoryPart("Qué notamos", story.noticed)
-        StoryPart("Qué significa", story.meaning)
-        StoryPart("Si no haces nada", story.risk)
+        // primero la recomendación: es lo que el dueño necesita saber; el porqué queda a un toque
         if (story.advice.isNotBlank()) {
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(12.dp))
             Column(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
                     .background(lightColor(story.light).copy(alpha = 0.10f)).padding(14.dp),
             ) {
-                Text("Mi recomendación", style = MaterialTheme.typography.labelLarge, color = lightColor(story.light))
+                Text("Qué hacer", style = MaterialTheme.typography.labelLarge, color = lightColor(story.light))
                 Spacer(Modifier.height(4.dp))
                 Text(story.advice, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, lineHeight = 24.sp)
             }
         }
-        if (story.others.isNotEmpty()) {
-            Spacer(Modifier.height(12.dp))
-            Text("También vimos", style = MaterialTheme.typography.labelLarge, color = TextMuted)
-            story.others.forEach { Text("• $it", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 2.dp)) }
+        val hasWhy = listOf(story.noticed, story.meaning, story.risk).any { it.isNotBlank() } || story.others.isNotEmpty()
+        if (hasWhy) {
+            TextButton(onClick = { why = !why }, contentPadding = PaddingValues(horizontal = 0.dp)) {
+                Text(if (why) "Ocultar explicación" else "Ver por qué")
+                Icon(
+                    if (why) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                    contentDescription = null, modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+        AnimatedSection(why) {
+            Column {
+                StoryPart("Qué notamos", story.noticed)
+                StoryPart("Qué significa", story.meaning)
+                StoryPart("Si no haces nada", story.risk)
+                if (story.others.isNotEmpty()) {
+                    Spacer(Modifier.height(12.dp))
+                    Text("También vimos", style = MaterialTheme.typography.labelLarge, color = TextMuted)
+                    story.others.forEach { Text("• $it", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 2.dp)) }
+                }
+            }
         }
         Spacer(Modifier.height(14.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -239,7 +257,7 @@ fun ScanCompanionCard(state: UiState) {
         }
         if (state.phase == Phase.CONNECTING) {
             Spacer(Modifier.height(8.dp))
-            Text("Deja el contacto en ON o el motor encendido. Tarda menos de un minuto.", style = MaterialTheme.typography.bodySmall, color = TextMuted)
+            Text("Deja el contacto en ON. Tarda menos de un minuto.", style = MaterialTheme.typography.bodySmall, color = TextMuted)
         }
     }
 }
@@ -302,14 +320,17 @@ fun WelcomeCard(state: UiState, onConnect: () -> Unit) {
     SectionCard {
         CarIllustration(cl.faro.vehicle.BodyStyle.fromCode(state.profile.bodyStyle), Modifier.fillMaxWidth().height(120.dp))
         Spacer(Modifier.height(10.dp))
-        Text("Conoce cómo está tu auto", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Text("¿Cómo está tu auto?", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(4.dp))
         Text(
-            "Enchufa el escáner bajo el volante, pon el contacto en ON y toca Conectar. En un par de minutos te contamos, en simple, cómo está y qué conviene revisar.",
-            style = MaterialTheme.typography.bodyLarge, lineHeight = 24.sp,
+            "Enchufa el escáner, pon el contacto en ON y toca Conectar. En dos minutos lo sabrás.",
+            style = MaterialTheme.typography.bodyLarge, color = TextMuted,
         )
-        Spacer(Modifier.height(12.dp))
-        Button(onClick = onConnect, colors = ButtonDefaults.buttonColors(containerColor = Accent), modifier = Modifier.fillMaxWidth()) { Text("Conectar") }
+        Spacer(Modifier.height(16.dp))
+        Button(
+            onClick = onConnect, colors = ButtonDefaults.buttonColors(containerColor = Accent),
+            shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().height(54.dp),
+        ) { Text("Conectar", style = MaterialTheme.typography.titleMedium) }
         TextButton(onClick = onConnect, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text("¿Sin escáner? Prueba el modo demo") }
     }
 }
@@ -337,7 +358,7 @@ fun ConnectionErrorCard(state: UiState, onRetry: () -> Unit) {
         Text(state.message, style = MaterialTheme.typography.bodyLarge)
         Spacer(Modifier.height(6.dp))
         Text(
-            "Si el auto sigue encendido y el escáner enchufado, toca Reintentar. Si se repite, comparte el registro técnico: muestra lo que respondió el auto y nos permite corregirlo.",
+            "Revisa que el auto siga en ON y el escáner enchufado, y reintenta. Si se repite, comparte el registro para que lo revisemos.",
             style = MaterialTheme.typography.bodyMedium, color = TextMuted,
         )
         Spacer(Modifier.height(12.dp))

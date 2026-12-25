@@ -130,7 +130,7 @@ private fun SensorsGrid(state: UiState) {
         }
         item(span = { GridItemSpan(maxLineSpan) }) {
             Text(
-                "Colores según los rangos de tu vehículo: verde normal, amarillo vigilar, rojo fuera de rango. Gris = sin rango para esta condición.",
+                "Verde normal, amarillo vigilar, rojo fuera de rango, gris sin rango conocido. Según los valores de tu auto.",
                 style = MaterialTheme.typography.bodySmall, color = TextMuted, modifier = Modifier.padding(top = 6.dp),
             )
         }
