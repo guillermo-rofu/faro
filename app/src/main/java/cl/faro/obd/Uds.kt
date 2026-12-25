@@ -10,27 +10,94 @@ data class EcuModule(
     val protocol: String,       // UDS | KWP2000
     val dtcs: List<ModuleDtc>?, // null = no se pudieron leer
     val note: String = "",
+    /** VIN grabado en el módulo (DID F190). null = no lo entrega; "" = responde pero lo tiene vacío. */
+    val vin: String? = null,
+    val supplier: String? = null,   // DID F18A
+    val serial: String? = null,     // DID F18C
 ) {
     val address: String get() = "%03X".format(requestId)
     /** Nombre para mostrar: el del módulo o uno deducido de su dirección y de sus códigos. */
     val displayName: String get() = name?.takeIf { it.length >= 3 } ?: Uds.guessName(requestId, dtcs)
-    val activeDtcs: List<ModuleDtc> get() = dtcs.orEmpty().filter { it.confirmed || it.pending || it.failingNow }
+    val activeDtcs: List<ModuleDtc> get() = dtcs.orEmpty().filter { it.confirmed || it.pending || it.failingNow || it.failedThisCycle }
 }
 
-/** Código de falla de un módulo (formato de 3 bytes: código + tipo de falla). */
-data class ModuleDtc(val code: String, val ftb: Int, val status: Int) {
+/**
+ * Código de falla de un módulo (formato de 3 bytes: código + tipo de falla).
+ * [status] = byte de estado ISO 14229; [mask] = qué bits de estado sabe informar ese módulo.
+ */
+data class ModuleDtc(
+    val code: String,
+    val ftb: Int,
+    val status: Int,
+    val mask: Int = 0xFF,
+    val history: DtcHistory? = null,
+) {
+    private fun bit(b: Int) = mask and b != 0 && status and b != 0
+    private fun knows(b: Int) = mask and b != 0
     val full: String get() = if (ftb == 0) code else "%s-%02X".format(code, ftb)
-    val failingNow: Boolean get() = status and 0x01 != 0
-    val pending: Boolean get() = status and 0x04 != 0
-    val confirmed: Boolean get() = status and 0x08 != 0
-    val warningLamp: Boolean get() = status and 0x80 != 0
+    val failingNow: Boolean get() = bit(0x01)
+    val failedThisCycle: Boolean get() = bit(0x02)
+    val pending: Boolean get() = bit(0x04)
+    val confirmed: Boolean get() = bit(0x08)
+    val notCheckedSinceClear: Boolean get() = bit(0x10)
+    val warningLamp: Boolean get() = bit(0x80)
+    /** Falló en este encendido pero no en este instante: va y viene. */
+    val intermittent: Boolean get() = failedThisCycle && !failingNow
+
     val statusLabel: String get() = when {
-        failingNow && confirmed -> "Activo"
-        confirmed -> "Confirmado"
-        pending -> "Pendiente"
+        failingNow -> "Activo ahora"
+        intermittent -> "Intermitente"
+        confirmed -> "Guardado"
+        pending -> "En observación"
         else -> "Histórico"
     }
+
+    /** El estado explicado en frases simples, solo con los datos que el módulo sí informa. */
+    val statusLines: List<String> get() = buildList {
+        when {
+            failingNow -> add("La falla está presente en este momento.")
+            intermittent -> add("Falló durante este encendido, pero ahora no: va y viene.")
+            confirmed && knows(0x01) -> add("Quedó guardada de antes; ahora no está presente.")
+            pending && !confirmed -> add("El módulo la detectó y la está observando antes de confirmarla.")
+        }
+        if (warningLamp) add("Pidió encender una luz de advertencia en el tablero.")
+        if (notCheckedSinceClear) add("Desde el último borrado de códigos, el módulo todavía no vuelve a revisar este sistema.")
+    }
+
     val description: String get() = Uds.describe(code, ftb)
+}
+
+/** Lo que el módulo guardó sobre la falla: contadores (datos extendidos) y la "foto" del momento (snapshot). */
+data class DtcHistory(
+    val occurrences: Int? = null,      // registro extendido 01 (suele ser el contador de ocurrencias)
+    val agingCycles: Int? = null,      // registro extendido 02 (suele contar encendidos sin repetirse)
+    val snapshot: List<Pair<String, String>> = emptyList(),
+) {
+    val isEmpty: Boolean get() = occurrences == null && agingCycles == null && snapshot.isEmpty()
+
+    fun lines(): List<String> = buildList {
+        occurrences?.let { add(if (it == 1) "Registrada 1 vez." else "Registrada $it veces.") }
+        agingCycles?.let { if (it > 0) add("Lleva $it encendidos sin repetirse.") }
+        if (snapshot.isNotEmpty()) add("Cuando apareció: " + snapshot.joinToString(", ") { (k, v) -> "$k $v" } + ".")
+    }
+}
+
+/** Resultado de comparar el VIN que guarda cada módulo con el del auto. */
+data class VinCheck(
+    val reference: String?,
+    val matching: List<EcuModule>,
+    val mismatched: List<EcuModule>,
+    val blank: List<EcuModule>,
+) {
+    val checked: Int get() = matching.size + mismatched.size
+    val hasIssue: Boolean get() = mismatched.isNotEmpty()
+
+    fun summary(): String = when {
+        reference == null || checked == 0 -> "Ningún módulo entregó su VIN: no se pudo comparar."
+        mismatched.isEmpty() -> "Los $checked módulos que guardan VIN coinciden con el del auto."
+        else -> mismatched.joinToString("; ") { "${it.displayName} tiene grabado otro VIN (…${it.vin!!.takeLast(6)})" } +
+            ". Puede ser una pieza de otro auto (usada o reemplazada); si es el tablero, revisa bien el kilometraje."
+    }
 }
 
 /** ISO 14229 (UDS) y KWP2000: parsers y textos. Solo lectura. */
@@ -60,10 +127,11 @@ object Uds {
     fun parseUdsDtcs(b: IntArray): List<ModuleDtc> {
         val i = (0 until b.size - 1).firstOrNull { b[it] == 0x59 && b[it + 1] == 0x02 } ?: return emptyList()
         val out = mutableListOf<ModuleDtc>()
+        val mask = b.getOrNull(i + 2) ?: 0xFF
         var j = i + 3
         while (j + 4 <= b.size) {
             val hi = b[j]; val mid = b[j + 1]; val low = b[j + 2]; val st = b[j + 3]
-            if (hi or mid or low != 0) out += ModuleDtc(code(hi, mid), low, st)
+            if (hi or mid or low != 0) out += ModuleDtc(code(hi, mid), low, st, mask.takeIf { it != 0 } ?: 0xFF)
             j += 4
         }
         return out.distinctBy { it.full }
@@ -113,6 +181,87 @@ object Uds {
             else -> return null
         }
         return km.toInt().takeIf { it in 1..2_000_000 }
+    }
+
+    /** Los 3 bytes del código (para pedir su historia): P0302-00 → 03 02 00. */
+    fun dtcBytes(d: ModuleDtc): IntArray? {
+        if (d.code.length != 5) return null
+        val letter = "PCBU".indexOf(d.code[0]).takeIf { it >= 0 } ?: return null
+        val n = d.code.substring(1).toIntOrNull(16) ?: return null
+        val hi = (letter shl 6) or ((n shr 8) and 0x3F)
+        return intArrayOf(hi, n and 0xFF, d.ftb)
+    }
+
+    /** VIN grabado en un módulo (62 F1 90 …). "" si responde pero está vacío (ceros, FF o espacios). */
+    fun parseModuleVin(b: IntArray): String? {
+        val d = parseDidBytes(b, 0xF190) ?: return null
+        if (d.all { it == 0x00 || it == 0xFF || it == 0x20 }) return ""
+        val txt = d.filter { it in 0x30..0x5A }.map { it.toChar() }.joinToString("")
+        return if (txt.length >= 17) txt.takeLast(17) else ""
+    }
+
+    /** Compara el VIN de cada módulo con el del auto (o, si no se conoce, con el del motor o el más repetido). */
+    fun vinCheck(modules: List<EcuModule>, carVin: String?): VinCheck {
+        val withVin = modules.filter { !it.vin.isNullOrEmpty() }
+        val reference = carVin?.uppercase()?.takeIf { it.length == 17 }
+            ?: withVin.firstOrNull { it.requestId == 0x7E0 }?.vin
+            ?: withVin.groupingBy { it.vin }.eachCount().maxByOrNull { it.value }?.key
+        val matching = withVin.filter { it.vin == reference }
+        val mismatched = if (reference == null) emptyList() else withVin.filter { it.vin != reference }
+        return VinCheck(reference, matching, mismatched, modules.filter { it.vin == "" })
+    }
+
+    /** Datos extendidos de un código: 59 06 <DTC×3> <estado> <registro> <datos…>. Devuelve el valor numérico. */
+    fun parseExtendedRecord(b: IntArray, dtc: IntArray, record: Int): Int? {
+        val i = (0..b.size - 7).firstOrNull {
+            b[it] == 0x59 && b[it + 1] == 0x06 && b[it + 2] == dtc[0] && b[it + 3] == dtc[1] && b[it + 4] == dtc[2] && b[it + 6] == record
+        } ?: return null
+        val data = b.copyOfRange(i + 7, b.size)
+        if (data.isEmpty() || data.size > 2) return null      // largos raros = formato propio de la marca, mejor no adivinar
+        val v = data.fold(0) { acc, x -> (acc shl 8) or x }
+        return v.takeIf { it != 0xFF && it != 0xFFFF }
+    }
+
+    /** Datos estándar (DID F4xx = PID del modo 01) que suelen ir en la "foto" de una falla. */
+    private val SNAPSHOT_PIDS: Map<Int, Triple<String, Int, (IntArray) -> String>> = mapOf(
+        0x04 to Triple("carga", 1) { d -> "${d[0] * 100 / 255}%" },
+        0x05 to Triple("temperatura del motor", 1) { d -> "${d[0] - 40} °C" },
+        0x0B to Triple("presión de admisión", 1) { d -> "${d[0]} kPa" },
+        0x0C to Triple("revoluciones", 2) { d -> "${((d[0] shl 8) or d[1]) / 4} rpm" },
+        0x0D to Triple("velocidad", 1) { d -> "${d[0]} km/h" },
+        0x0F to Triple("aire de admisión", 1) { d -> "${d[0] - 40} °C" },
+        0x11 to Triple("acelerador", 1) { d -> "${d[0] * 100 / 255}%" },
+        0x1F to Triple("tiempo encendido", 2) { d -> "${(d[0] shl 8) or d[1]} s" },
+        0x21 to Triple("km con luz de falla", 2) { d -> "${(d[0] shl 8) or d[1]}" },
+        0x31 to Triple("km desde el último borrado", 2) { d -> "${(d[0] shl 8) or d[1]}" },
+        0x42 to Triple("batería", 2) { d -> "%.1f V".format(((d[0] shl 8) or d[1]) / 1000.0) },
+        0x46 to Triple("temperatura exterior", 1) { d -> "${d[0] - 40} °C" },
+    )
+
+    /**
+     * "Foto" de una falla: 59 04 <DTC×3> <estado> [<n° registro> <cantidad> (<DID alto> <DID bajo> <datos>)…]…
+     * Solo se traducen los datos estándar (F4xx); al primer dato propio de la marca se detiene, porque su largo es desconocido.
+     */
+    fun parseSnapshot(b: IntArray, dtc: IntArray): List<Pair<String, String>> {
+        val i = (0..b.size - 6).firstOrNull {
+            b[it] == 0x59 && b[it + 1] == 0x04 && b[it + 2] == dtc[0] && b[it + 3] == dtc[1] && b[it + 4] == dtc[2]
+        } ?: return emptyList()
+        val out = linkedMapOf<String, String>()
+        var j = i + 6
+        while (j + 2 <= b.size) {
+            val count = b[j + 1]; j += 2
+            repeat(count) {
+                if (j + 2 > b.size) return out.toList()
+                val did = (b[j] shl 8) or b[j + 1]
+                val pid = SNAPSHOT_PIDS[did - 0xF400].takeIf { did shr 8 == 0xF4 } ?: return out.toList()
+                val (label, len, fmt) = pid
+                if (j + 2 + len > b.size) return out.toList()
+                out.putIfAbsent(label, fmt(b.copyOfRange(j + 2, j + 2 + len)))
+                j += 2 + len
+            }
+            break   // con el primer registro basta: es el momento en que apareció
+        }
+        return out.toList()
     }
 
     /** Dos bytes SAE J2012 → P/C/B/U + 4 caracteres. */

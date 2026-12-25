@@ -675,3 +675,17 @@ test("síntomas en palabras: Gemini los traduce a la lista cerrada y se descarta
   const bad = await expert.handler(post({ mode: "triage", vehicle: montero2015, text: "" }));
   assert.equal(bad.status, 400);
 });
+
+test("mecánico experto: recibe la historia de los códigos y el aviso de VIN distinto", async () => {
+  geminiReply = JSON.stringify({ summary: "ok", urgency: "baja", hypotheses: [] });
+  await expert.handler(post({
+    vehicle: montero2015,
+    summary: {
+      moduleVinCheck: "Tablero tiene grabado otro VIN (…009876).",
+      modules: [{ name: "ABS", address: "760", dtcs: [{ code: "C0035-1C", status: "Intermitente", description: "Sensor", detail: "Registrada 5 veces." }] }],
+    },
+  }));
+  const prompt = seenBodies.filter((b) => b.includes("IDENTIDAD DE LOS MÓDULOS")).at(-1) ?? "";
+  assert.ok(prompt.includes("otro VIN"));
+  assert.ok(prompt.includes("Registrada 5 veces"));
+});

@@ -138,6 +138,29 @@ fun PurchaseScreen(state: UiState, onConnect: () -> Unit) {
                 )
             }
         }
+        // piezas con el VIN de otro auto (requiere el escaneo de módulos en En vivo → Módulos)
+        state.modules?.let { cl.faro.obd.Uds.vinCheck(it, state.vin ?: state.profile.vin) }?.let { vc ->
+            if (vc.hasIssue) item {
+                SectionCard(title = "Alerta: módulos con otro VIN") {
+                    Text(vc.summary(), style = MaterialTheme.typography.bodyMedium, color = Crit)
+                    Text(
+                        "Pregunta al vendedor si esas piezas se cambiaron y pide la factura. Un tablero cambiado puede esconder kilometraje adulterado.",
+                        style = MaterialTheme.typography.bodySmall, color = TextMuted, modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+            } else if (vc.checked > 0) item {
+                SectionCard(title = "Identidad de los módulos") {
+                    Text(vc.summary(), style = MaterialTheme.typography.bodyMedium, color = Ok)
+                }
+            }
+        } ?: item {
+            SectionCard(title = "Identidad de los módulos") {
+                Text(
+                    "Escanea los módulos (En vivo → Módulos) para revisar que las piezas electrónicas no vengan de otro auto.",
+                    style = MaterialTheme.typography.bodySmall, color = TextMuted,
+                )
+            }
+        }
                 if (mileage.flags.isNotEmpty() && (km.isNotBlank() || ecuKm != null)) item { MileageCard(mileage) }
         if (f != null) {
             item {

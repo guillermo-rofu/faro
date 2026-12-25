@@ -70,7 +70,7 @@ class SimulatedTransport(
             cmd == "3E00" -> "7E 00\r\r"
             cmd.startsWith("22F1") -> {
                 val did = cmd.substring(2).toInt(16)
-                val txt = when (did) { 0xF197 -> ecu.name; 0xF187 -> "SIM-%03X-001".format(header); else -> null }
+                val txt = when (did) { 0xF197 -> ecu.name; 0xF187 -> "SIM-%03X-001".format(header); 0xF190 -> vin.takeIf { header == 0x7E0 || header == 0x760 }; else -> null }
                 if (txt == null) "7F 22 31\r\r" else "62 %02X %02X %s\r\r".format(did shr 8, did and 0xFF, hex(*txt.map { it.code }.toIntArray()))
             }
             cmd == "22F4A6" && header == 0x7E0 -> "62 F4 A6 00 1B D2 AD\r\r"   // 182.340,5 km

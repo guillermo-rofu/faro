@@ -77,7 +77,8 @@ export function buildPrompt(v: Vehicle, km: number | null, s: Obj): string {
     const o = (m ?? {}) as Obj;
     const codes = arr(o.dtcs).slice(0, 10).map((d) => {
       const x = (d ?? {}) as Obj;
-      return `${str(x.code, 12)} (${str(x.status, 15)}: ${str(x.description, 120)})`;
+      const detail = str(x.detail, 300);
+      return `${str(x.code, 12)} (${str(x.status, 15)}: ${str(x.description, 120)}${detail ? ` — ${detail}` : ""})`;
     });
     return `  ${str(o.name, 60)} [${str(o.address, 6)}]: ${codes.length ? codes.join("; ") : "sin códigos"}`;
   });
@@ -106,7 +107,7 @@ ${sensorTable(s.conditions) || "  (sin datos)"}
 CÓDIGOS: guardados ${strs(dtc.stored, 20, 8).join(", ") || "ninguno"} · pendientes ${strs(dtc.pending, 20, 8).join(", ") || "ninguno"} · permanentes ${strs(dtc.permanent, 20, 8).join(", ") || "ninguno"}
 Check engine: ${mon.milOn === true ? "ENCENDIDO" : "apagado"} · autodiagnósticos incompletos: ${fmt(mon.incomplete)} de ${fmt(mon.available)}
 ${tests.length ? `AUTODIAGNÓSTICO DE LA ECU (modo 06):\n${tests.join("\n")}` : "AUTODIAGNÓSTICO DE LA ECU: no disponible"}
-${modules.length ? `OTROS MÓDULOS DEL AUTO (escaneo UDS/KWP; B = carrocería, C = chasis, U = red, el sufijo es el tipo de falla):\n${modules.join("\n")}` : "OTROS MÓDULOS: no se escanearon"}
+${str(s.moduleVinCheck, 400) ? `IDENTIDAD DE LOS MÓDULOS: ${str(s.moduleVinCheck, 400)} (no es una falla mecánica; menciónalo en "others" y, si es el tablero, sugiere verificar el kilometraje)\n` : ""}${modules.length ? `OTROS MÓDULOS DEL AUTO (escaneo UDS/KWP; B = carrocería, C = chasis, U = red, el sufijo es el tipo de falla):\n${modules.join("\n")}` : "OTROS MÓDULOS: no se escanearon"}
 ${symptomsText ? `EL DUEÑO LO DESCRIBE ASÍ: """${symptomsText}"""
 ` : ""}${symptoms.length ? `SÍNTOMAS QUE NOTA EL DUEÑO: ${symptoms.join("; ")}. Para cada uno, di si los datos lo explican (y con qué), si no lo muestran, o qué revisar fuera del escáner (ruidos mecánicos, frenos, suspensión). Inclúyelos en "story".` : "SÍNTOMAS QUE NOTA EL DUEÑO: no informó ninguno"}
 ${guided.length ? `PRUEBAS GUIADAS HECHAS:\n${guided.join("\n")}` : "PRUEBAS GUIADAS: ninguna"}

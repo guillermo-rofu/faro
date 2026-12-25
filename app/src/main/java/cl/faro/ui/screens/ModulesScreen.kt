@@ -43,9 +43,8 @@ import cl.faro.ui.theme.TextMuted
 import cl.faro.ui.theme.Warn
 
 private fun dtcColor(d: ModuleDtc) = when {
-    d.failingNow && d.confirmed -> Crit
-    d.confirmed -> Warn
-    d.pending -> Warn
+    d.failingNow -> Crit
+    d.intermittent || d.confirmed || d.pending -> Warn
     else -> InfoColor
 }
 
@@ -106,6 +105,16 @@ fun ModulesPanel(state: UiState) {
                     }
                 }
             }
+            val vc = cl.faro.obd.Uds.vinCheck(modules, state.vin ?: state.profile.vin)
+            if (vc.checked > 0 || vc.blank.isNotEmpty()) item {
+                SectionCard(title = "Identidad de los módulos") {
+                    Text(vc.summary(), style = MaterialTheme.typography.bodyMedium, color = if (vc.hasIssue) Crit else Ok)
+                    if (vc.blank.isNotEmpty()) Text(
+                        "Sin VIN grabado: " + vc.blank.joinToString { it.displayName } + ". Es normal en algunos módulos; en otros puede indicar un repuesto sin programar.",
+                        style = MaterialTheme.typography.bodySmall, color = TextMuted, modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+            }
             items(modules.sortedByDescending { it.activeDtcs.size }, key = { it.requestId }) { m ->
                 ModuleCard(m, enabled = connected && !state.moduleScanning) { confirmClear = m }
             }
@@ -150,9 +159,15 @@ fun ModulesPanel(state: UiState) {
 private fun ModuleCard(m: EcuModule, enabled: Boolean, onClear: () -> Unit) {
     SectionCard(title = m.displayName) {
         Text(
-            listOfNotNull("Dirección ${m.address}", m.protocol, m.partNumber?.let { "N° $it" }, m.software?.let { "Software $it" }).joinToString(" · "),
+            listOfNotNull(
+                "Dirección ${m.address}", m.protocol, m.supplier, m.partNumber?.let { "N° $it" },
+                m.software?.let { "Software $it" }, m.serial?.let { "Serie $it" },
+            ).joinToString(" · "),
             style = MaterialTheme.typography.bodySmall, color = TextMuted,
         )
+        m.vin?.takeIf { it.isNotEmpty() }?.let { v ->
+            Text("VIN grabado: $v", style = MaterialTheme.typography.bodySmall, color = TextMuted)
+        }
         val dtcs = m.dtcs
         when {
             dtcs == null -> Text(m.note.ifBlank { "No se pudieron leer sus códigos." }, style = MaterialTheme.typography.bodySmall, color = TextMuted,
@@ -167,6 +182,9 @@ private fun ModuleCard(m: EcuModule, enabled: Boolean, onClear: () -> Unit) {
                             Pill(d.statusLabel, dtcColor(d))
                         }
                         Text(d.description, style = MaterialTheme.typography.bodySmall, color = TextMuted)
+                        (d.statusLines + d.history?.lines().orEmpty()).forEach {
+                            Text("• $it", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 2.dp))
+                        }
                     }
                 }
                 Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {

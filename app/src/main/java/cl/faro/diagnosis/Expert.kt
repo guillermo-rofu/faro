@@ -146,6 +146,8 @@ object ExpertSummary {
                 }
             }
         }
+        // ¿Algún módulo tiene grabado el VIN de otro auto? (pieza usada, reemplazada o tablero cambiado)
+        modules?.let { cl.faro.obd.Uds.vinCheck(it, null) }?.takeIf { it.hasIssue }?.let { put("moduleVinCheck", it.summary()) }
         // Otros módulos del auto (ABS, airbag, carrocería, transmisión…) con sus códigos
         putJsonArray("modules") {
             modules.orEmpty().take(20).forEach { m ->
@@ -153,7 +155,11 @@ object ExpertSummary {
                     put("name", m.displayName); put("address", m.address)
                     putJsonArray("dtcs") {
                         m.dtcs.orEmpty().take(10).forEach { d ->
-                            addJsonObject { put("code", d.full); put("status", d.statusLabel); put("description", d.description) }
+                            addJsonObject {
+                                put("code", d.full); put("status", d.statusLabel); put("description", d.description)
+                                val detail = d.statusLines + d.history?.lines().orEmpty()
+                                if (detail.isNotEmpty()) put("detail", detail.joinToString(" "))
+                            }
                         }
                     }
                 }

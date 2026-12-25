@@ -254,7 +254,14 @@ object StoryTeller {
     private fun period(s: String) = s.trim().let { if (it.endsWith(".") || it.endsWith("!") || it.endsWith("?")) it else "$it." }
 
     /** El relato armado en el teléfono, sin internet. */
-    fun tell(a: AnalysisResult, carName: String, modules: List<EcuModule>? = null, driving: Boolean = true): Story {
+    fun tell(a: AnalysisResult, carName: String, modules: List<EcuModule>? = null, driving: Boolean = true, carVin: String? = null): Story {
+        val st = tellInner(a, carName, modules, driving)
+        // piezas con el VIN de otro auto: no es una falla mecánica, pero el dueño (o el comprador) debe saberlo
+        val vin = modules?.let { cl.faro.obd.Uds.vinCheck(it, carVin) }
+        return if (vin != null && vin.hasIssue) st.copy(others = st.others + vin.summary()) else st
+    }
+
+    private fun tellInner(a: AnalysisResult, carName: String, modules: List<EcuModule>?, driving: Boolean): Story {
         val car = carName.ifBlank { "auto" }
         val light = light(a, modules)
         val relevant = a.findings.filter { it.finding.severity >= Severity.WATCH }
@@ -288,7 +295,8 @@ object StoryTeller {
             return Story(
                 light = light,
                 headline = "El motor de tu $car está bien, pero ${zoneShort(zone)} tiene un aviso.",
-                noticed = period("Al revisar las otras computadoras del auto, ${m.displayName} guarda un aviso ${lower(d.statusLabel)}: ${lower(d.description)} (${d.full})"),
+                noticed = period("Al revisar las otras computadoras del auto, ${m.displayName} guarda un aviso ${lower(d.statusLabel)}: ${lower(d.description)} (${d.full})") +
+                    d.history?.lines().orEmpty().take(2).joinToString("") { " $it" },
                 meaning = period(meaning), risk = period(risk),
                 advice = "Llévalo a un taller con escáner de ${zone.label.lowercase()} en las próximas semanas; con el código ${d.full} saben por dónde empezar.",
                 cost = null, zones = zones, others = others,

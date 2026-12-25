@@ -186,16 +186,24 @@ class Elm327(private val transport: ObdTransport) {
     }
 
     private suspend fun readModule(req: Int, resp: Int): EcuModule {
-        val name = readDid(0xF197) ?: readDid(0xF18A)
+        val supplier = readDid(0xF18A)
+        val name = readDid(0xF197)
         val part = readDid(0xF187) ?: readDid(0xF191)
         val sw = readDid(0xF195) ?: readDid(0xF189)
+        val serial = readDid(0xF18C)
+        val vin = Uds.parseModuleVin(ElmParser.allBytes(runCatching { transport.send("22F190", 1_500) }.getOrDefault("")))
         var protocol = "UDS"
         var dtcs: List<ModuleDtc>? = null
         var note = ""
         val raw = sendPatient("1902FF", 0x19)
         val b = ElmParser.allBytes(raw)
         if (Uds.positive(b, 0x19)) {
-            dtcs = Uds.parseUdsDtcs(b)
+            // historia solo de los primeros 6 códigos vigentes, para no alargar demasiado el escaneo
+            var asked = 0
+            dtcs = Uds.parseUdsDtcs(b).map { d ->
+                val vigente = d.confirmed || d.pending || d.failingNow || d.failedThisCycle
+                if (vigente && asked < 6) { asked++; d.copy(history = readHistory(d)) } else d
+            }
         } else {
             // Módulos antiguos hablan KWP2000 (ReadDTCByStatus): se prueban las dos variantes más comunes, solo lectura
             var kb = IntArray(0)
@@ -214,7 +222,20 @@ class Elm327(private val transport: ObdTransport) {
             }
             if (dtcs == null) note = Uds.nrcText(Uds.negative(b, 0x19) ?: Uds.negative(kb, 0x18))
         }
-        return EcuModule(req, resp, name, part, sw, protocol, dtcs, note)
+        return EcuModule(req, resp, name, part, sw, protocol, dtcs, note, vin = vin, supplier = supplier, serial = serial)
+    }
+
+    /**
+     * Historia de un código (solo lectura, servicio 19): contadores 01 y 02 de los datos extendidos (19 06)
+     * y la "foto" del momento en que apareció (19 04). Si el módulo no los entrega, queda en null.
+     */
+    private suspend fun readHistory(d: ModuleDtc): DtcHistory? {
+        val dtc = Uds.dtcBytes(d) ?: return null
+        val code = "%02X%02X%02X".format(dtc[0], dtc[1], dtc[2])
+        val occ = Uds.parseExtendedRecord(ElmParser.allBytes(sendPatient("1906${code}01", 0x19)), dtc, 0x01)
+        val aging = if (occ != null) Uds.parseExtendedRecord(ElmParser.allBytes(sendPatient("1906${code}02", 0x19)), dtc, 0x02) else null
+        val snap = Uds.parseSnapshot(ElmParser.allBytes(sendPatient("1904${code}FF", 0x19)), dtc)
+        return DtcHistory(occ, aging, snap).takeIf { !it.isEmpty }
     }
 
     private suspend fun readDid(did: Int): String? {
@@ -252,7 +273,10 @@ class Elm327(private val transport: ObdTransport) {
             for (cmd in listOf("ATH0", "ATST 64", "ATFCSD 300000", "ATFCSM 1")) runCatching { transport.send(cmd, 1_000) }
             target(m.requestId, m.responseId)
             return readModule(m.requestId, m.responseId).let { fresh ->
-                fresh.copy(name = fresh.name ?: m.name, partNumber = fresh.partNumber ?: m.partNumber, software = fresh.software ?: m.software)
+                fresh.copy(
+                    name = fresh.name ?: m.name, partNumber = fresh.partNumber ?: m.partNumber, software = fresh.software ?: m.software,
+                    vin = fresh.vin ?: m.vin, supplier = fresh.supplier ?: m.supplier, serial = fresh.serial ?: m.serial,
+                )
             }
         } finally {
             restoreObd()
@@ -380,7 +404,29 @@ object ElmParser {
     }
 
     /** Todos los bytes de datos de una respuesta (multi-trama incluida), en orden. */
-    fun allBytes(raw: String): IntArray = cleanLines(raw).mapNotNull { lineToBytes(it) }.flatMap { it.toList() }.toIntArray()
+    fun allBytes(raw: String): IntArray {
+        // En respuestas largas (multi-trama) el ELM muestra primero el largo total ("01A") y luego "0: …", "1: …".
+        // La última trama viene rellena (AA, 55, 00…): se recorta al largo declarado para no leer basura como códigos.
+        val out = ArrayList<Int>()
+        var segStart = -1
+        var segLen = 0
+        fun close() {
+            if (segStart >= 0) {
+                while (out.size > segStart + segLen) out.removeAt(out.size - 1)
+                segStart = -1
+            }
+        }
+        for (line in cleanLines(raw)) {
+            val compact = line.replace(" ", "")
+            if (compact.length == 3 && compact.all { it in '0'..'9' || it in 'A'..'F' }) {
+                close(); segStart = out.size; segLen = compact.toInt(16); continue
+            }
+            if (!framePrefix.containsMatchIn(line)) close()
+            lineToBytes(line)?.let { b -> b.forEach { out.add(it) } }
+        }
+        close()
+        return out.toIntArray()
+    }
 
     /**
      * Respuesta a un pedido de varios PIDs (p.ej. "010C0D05"): 41 0C a b 0D a 05 a …
