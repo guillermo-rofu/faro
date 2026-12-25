@@ -1,0 +1,261 @@
+{
+ "brand": "BYD",
+ "source": "OBDb · https://github.com/OBDb/BYD",
+ "license": "CC BY-SA 4.0 · https://creativecommons.org/licenses/by-sa/4.0/",
+ "notice": "Selección automática y traducción al español de los datos de OBDb para Faro. Obra derivada bajo la misma licencia (CC BY-SA 4.0).",
+ "commands": [
+  {
+   "hdr": "743",
+   "rax": null,
+   "svc": "22",
+   "pid": "0026",
+   "freq": 30,
+   "signals": [
+    {
+     "id": "BYD_ODO",
+     "name": "Kilometraje según el módulo 743",
+     "group": "Kilometraje",
+     "role": "odo:el módulo 743",
+     "unit": "km",
+     "conv": null,
+     "bix": 0,
+     "len": 24,
+     "mul": 1,
+     "div": 10,
+     "add": 0,
+     "min": 0,
+     "max": 1677721,
+     "sign": false,
+     "blsb": true,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "782",
+   "rax": null,
+   "svc": "22",
+   "pid": "2001",
+   "freq": 0.25,
+   "signals": [
+    {
+     "id": "BYD_FL_WHL_SPD",
+     "name": "Rueda delantera izquierda",
+     "group": "Ruedas",
+     "role": "wheel:FL",
+     "unit": "km/h",
+     "conv": null,
+     "bix": 0,
+     "len": 16,
+     "mul": 2749,
+     "div": 40000,
+     "add": 0,
+     "min": 0,
+     "max": 4503,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    },
+    {
+     "id": "BYD_FR_WHL_SPD",
+     "name": "Rueda delantera derecha",
+     "group": "Ruedas",
+     "role": "wheel:FR",
+     "unit": "km/h",
+     "conv": null,
+     "bix": 16,
+     "len": 16,
+     "mul": 2749,
+     "div": 40000,
+     "add": 0,
+     "min": 0,
+     "max": 4503,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    },
+    {
+     "id": "BYD_RL_WHL_SPD",
+     "name": "Rueda trasera izquierda",
+     "group": "Ruedas",
+     "role": "wheel:RL",
+     "unit": "km/h",
+     "conv": null,
+     "bix": 32,
+     "len": 16,
+     "mul": 2749,
+     "div": 40000,
+     "add": 0,
+     "min": 0,
+     "max": 4503,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    },
+    {
+     "id": "BYD_RR_WHL_SPD",
+     "name": "Rueda trasera derecha",
+     "group": "Ruedas",
+     "role": "wheel:RR",
+     "unit": "km/h",
+     "conv": null,
+     "bix": 48,
+     "len": 16,
+     "mul": 2749,
+     "div": 40000,
+     "add": 0,
+     "min": 0,
+     "max": 4503,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "783",
+   "rax": null,
+   "svc": "22",
+   "pid": "0003",
+   "freq": 0.25,
+   "signals": [
+    {
+     "id": "BYD_STEER_WHL_ANG",
+     "name": "Ángulo del volante",
+     "group": "Ruedas",
+     "role": "steer",
+     "unit": "°",
+     "conv": null,
+     "bix": 0,
+     "len": 16,
+     "mul": 1,
+     "div": 10,
+     "add": 0,
+     "min": -3276,
+     "max": 3276,
+     "sign": true,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "7E0",
+   "rax": "7E8",
+   "svc": "22",
+   "pid": "0180",
+   "freq": 1,
+   "signals": [
+    {
+     "id": "BYD_MIS_1",
+     "name": "Fallas de encendido, cilindro 1",
+     "group": "Motor",
+     "role": "misfire:1",
+     "unit": "",
+     "conv": null,
+     "bix": 0,
+     "len": 16,
+     "mul": 5,
+     "div": 64,
+     "add": 0,
+     "min": 0,
+     "max": 5119,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "7E0",
+   "rax": "7E8",
+   "svc": "22",
+   "pid": "0181",
+   "freq": 1,
+   "signals": [
+    {
+     "id": "BYD_MIS_4",
+     "name": "Fallas de encendido, cilindro 4",
+     "group": "Motor",
+     "role": "misfire:4",
+     "unit": "",
+     "conv": null,
+     "bix": 0,
+     "len": 16,
+     "mul": 5,
+     "div": 64,
+     "add": 0,
+     "min": 0,
+     "max": 5119,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "7E0",
+   "rax": "7E8",
+   "svc": "22",
+   "pid": "0182",
+   "freq": 1,
+   "signals": [
+    {
+     "id": "BYD_MIS_3",
+     "name": "Fallas de encendido, cilindro 3",
+     "group": "Motor",
+     "role": "misfire:3",
+     "unit": "",
+     "conv": null,
+     "bix": 0,
+     "len": 16,
+     "mul": 5,
+     "div": 64,
+     "add": 0,
+     "min": 0,
+     "max": 5119,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "7E0",
+   "rax": "7E8",
+   "svc": "22",
+   "pid": "0183",
+   "freq": 1,
+   "signals": [
+    {
+     "id": "BYD_MIS_2",
+     "name": "Fallas de encendido, cilindro 2",
+     "group": "Motor",
+     "role": "misfire:2",
+     "unit": "",
+     "conv": null,
+     "bix": 0,
+     "len": 16,
+     "mul": 5,
+     "div": 64,
+     "add": 0,
+     "min": 0,
+     "max": 5119,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,36 @@
+{
+ "brand": "Changan",
+ "source": "OBDb · https://github.com/OBDb/Changan",
+ "license": "CC BY-SA 4.0 · https://creativecommons.org/licenses/by-sa/4.0/",
+ "notice": "Selección automática y traducción al español de los datos de OBDb para Faro. Obra derivada bajo la misma licencia (CC BY-SA 4.0).",
+ "commands": [
+  {
+   "hdr": "780",
+   "rax": "788",
+   "svc": "22",
+   "pid": "FD05",
+   "freq": 0.25,
+   "signals": [
+    {
+     "id": "CHANGAN_ESP_STEER_ANGLE",
+     "name": "Ángulo del volante",
+     "group": "Ruedas",
+     "role": "steer",
+     "unit": "°",
+     "conv": null,
+     "bix": 16,
+     "len": 16,
+     "mul": 1,
+     "div": 10,
+     "add": 0,
+     "min": -780,
+     "max": 780,
+     "sign": true,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  }
+ ]
+}

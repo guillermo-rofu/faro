@@ -1,0 +1,859 @@
+{
+ "brand": "Ford",
+ "source": "OBDb · https://github.com/OBDb/Ford",
+ "license": "CC BY-SA 4.0 · https://creativecommons.org/licenses/by-sa/4.0/",
+ "notice": "Selección automática y traducción al español de los datos de OBDb para Faro. Obra derivada bajo la misma licencia (CC BY-SA 4.0).",
+ "commands": [
+  {
+   "hdr": "720",
+   "rax": "728",
+   "svc": "22",
+   "pid": "404C",
+   "freq": 30,
+   "signals": [
+    {
+     "id": "FORD_ODO",
+     "name": "Kilometraje según el tablero",
+     "group": "Kilometraje",
+     "role": "odo:el tablero",
+     "unit": "km",
+     "conv": null,
+     "bix": 0,
+     "len": 24,
+     "mul": 1,
+     "div": 10,
+     "add": 0,
+     "min": 0,
+     "max": 1677721,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "720",
+   "rax": "728",
+   "svc": "22",
+   "pid": "6180",
+   "freq": 30,
+   "signals": [
+    {
+     "id": "FORD_ODO_720",
+     "name": "Kilometraje según el tablero (lectura 2)",
+     "group": "Kilometraje",
+     "role": "odo:el tablero",
+     "unit": "km",
+     "conv": null,
+     "bix": 0,
+     "len": 24,
+     "mul": 1,
+     "div": 10,
+     "add": 0,
+     "min": 0,
+     "max": 1677721,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "726",
+   "rax": "72E",
+   "svc": "22",
+   "pid": "2813",
+   "freq": 5,
+   "signals": [
+    {
+     "id": "FORD_TP_FL",
+     "name": "Presión del neumático delantero izquierdo",
+     "group": "Neumáticos",
+     "role": "tire",
+     "unit": "psi",
+     "conv": null,
+     "bix": 0,
+     "len": 16,
+     "mul": 1,
+     "div": 20,
+     "add": 0,
+     "min": 0,
+     "max": 150,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": 150
+    },
+    {
+     "id": "FORD_MAX_TP_FL",
+     "name": "Presión del neumático delantero izquierdo (lectura 2)",
+     "group": "Neumáticos",
+     "role": "tire",
+     "unit": "psi",
+     "conv": null,
+     "bix": 0,
+     "len": 16,
+     "mul": 1,
+     "div": 20,
+     "add": 0,
+     "min": 0,
+     "max": 150,
+     "sign": false,
+     "blsb": false,
+     "nullmin": 0,
+     "nullmax": 150
+    }
+   ]
+  },
+  {
+   "hdr": "726",
+   "rax": "72E",
+   "svc": "22",
+   "pid": "2814",
+   "freq": 30,
+   "signals": [
+    {
+     "id": "FORD_TP_FR",
+     "name": "Presión del neumático delantero derecho",
+     "group": "Neumáticos",
+     "role": "tire",
+     "unit": "psi",
+     "conv": null,
+     "bix": 0,
+     "len": 16,
+     "mul": 1,
+     "div": 20,
+     "add": 0,
+     "min": 0,
+     "max": 150,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": 150
+    },
+    {
+     "id": "FORD_MAX_TP_FR",
+     "name": "Presión del neumático delantero derecho (lectura 2)",
+     "group": "Neumáticos",
+     "role": "tire",
+     "unit": "psi",
+     "conv": null,
+     "bix": 0,
+     "len": 16,
+     "mul": 1,
+     "div": 20,
+     "add": 0,
+     "min": 0,
+     "max": 150,
+     "sign": false,
+     "blsb": false,
+     "nullmin": 0,
+     "nullmax": 150
+    }
+   ]
+  },
+  {
+   "hdr": "760",
+   "rax": "768",
+   "svc": "22",
+   "pid": "2B06",
+   "freq": 0.25,
+   "signals": [
+    {
+     "id": "FORD_FR_VSS",
+     "name": "Rueda delantera derecha",
+     "group": "Ruedas",
+     "role": "wheel:FR",
+     "unit": "km/h",
+     "conv": null,
+     "bix": 0,
+     "len": 8,
+     "mul": 1,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 200,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "760",
+   "rax": "768",
+   "svc": "22",
+   "pid": "2B07",
+   "freq": 0.25,
+   "signals": [
+    {
+     "id": "FORD_FL_VSS",
+     "name": "Rueda delantera izquierda",
+     "group": "Ruedas",
+     "role": "wheel:FL",
+     "unit": "km/h",
+     "conv": null,
+     "bix": 0,
+     "len": 8,
+     "mul": 1,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 200,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "760",
+   "rax": "768",
+   "svc": "22",
+   "pid": "2B08",
+   "freq": 0.25,
+   "signals": [
+    {
+     "id": "FORD_RR_VSS",
+     "name": "Rueda trasera derecha",
+     "group": "Ruedas",
+     "role": "wheel:RR",
+     "unit": "km/h",
+     "conv": null,
+     "bix": 0,
+     "len": 8,
+     "mul": 1,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 200,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "760",
+   "rax": "768",
+   "svc": "22",
+   "pid": "2B09",
+   "freq": 0.25,
+   "signals": [
+    {
+     "id": "FORD_RL_VSS",
+     "name": "Rueda trasera izquierda",
+     "group": "Ruedas",
+     "role": "wheel:RL",
+     "unit": "km/h",
+     "conv": null,
+     "bix": 0,
+     "len": 8,
+     "mul": 1,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 200,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "760",
+   "rax": "768",
+   "svc": "22",
+   "pid": "3201",
+   "freq": 0.25,
+   "signals": [
+    {
+     "id": "FORD_STEER_ANGLE",
+     "name": "Ángulo del volante",
+     "group": "Ruedas",
+     "role": "steer",
+     "unit": "°",
+     "conv": null,
+     "bix": 0,
+     "len": 8,
+     "mul": 6.25,
+     "div": 1,
+     "add": 0,
+     "min": -790,
+     "max": 790,
+     "sign": true,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    },
+    {
+     "id": "FORD_STEER_ANG",
+     "name": "Ángulo del volante (lectura 2)",
+     "group": "Ruedas",
+     "role": "steer",
+     "unit": "°",
+     "conv": null,
+     "bix": 0,
+     "len": 16,
+     "mul": 1,
+     "div": 20,
+     "add": -1638.4,
+     "min": -1638,
+     "max": 1638,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "7E0",
+   "rax": "7E8",
+   "svc": "22",
+   "pid": "042C",
+   "freq": 1,
+   "signals": [
+    {
+     "id": "FORD_DPF_SOOT_LEVEL",
+     "name": "Carga del filtro de partículas",
+     "group": "Escape",
+     "role": "dpf_charge",
+     "unit": "%",
+     "conv": null,
+     "bix": 0,
+     "len": 16,
+     "mul": 0.0871944108,
+     "div": 1,
+     "add": -57.142857,
+     "min": -57.14,
+     "max": 5657,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "7E0",
+   "rax": "7E8",
+   "svc": "22",
+   "pid": "054B",
+   "freq": 30,
+   "signals": [
+    {
+     "id": "FORD_PCM_ENG_OIL_LIFE_REM",
+     "name": "Vida útil restante del aceite",
+     "group": "Mantención",
+     "role": "oil_life",
+     "unit": "%",
+     "conv": null,
+     "bix": 0,
+     "len": 8,
+     "mul": 1,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 100,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "7E0",
+   "rax": "7E8",
+   "svc": "22",
+   "pid": "1310",
+   "freq": 5,
+   "signals": [
+    {
+     "id": "FORD_EOT",
+     "name": "Temperatura del aceite del motor",
+     "group": "Motor",
+     "role": "oil_temp",
+     "unit": "°C",
+     "conv": null,
+     "bix": 0,
+     "len": 16,
+     "mul": 1,
+     "div": 100,
+     "add": -40,
+     "min": -40,
+     "max": 615,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "7E0",
+   "rax": "7E8",
+   "svc": "22",
+   "pid": "160E",
+   "freq": 1,
+   "signals": [
+    {
+     "id": "FORD_MIS_CNT_1",
+     "name": "Fallas de encendido, cilindro 1",
+     "group": "Motor",
+     "role": "misfire:1",
+     "unit": "",
+     "conv": null,
+     "bix": 0,
+     "len": 16,
+     "mul": 1,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 65535,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "7E0",
+   "rax": "7E8",
+   "svc": "22",
+   "pid": "160F",
+   "freq": 1,
+   "signals": [
+    {
+     "id": "FORD_MIS_CNT_2",
+     "name": "Fallas de encendido, cilindro 2",
+     "group": "Motor",
+     "role": "misfire:2",
+     "unit": "",
+     "conv": null,
+     "bix": 0,
+     "len": 16,
+     "mul": 1,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 65535,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "7E0",
+   "rax": "7E8",
+   "svc": "22",
+   "pid": "1610",
+   "freq": 1,
+   "signals": [
+    {
+     "id": "FORD_MIS_CNT_3",
+     "name": "Fallas de encendido, cilindro 3",
+     "group": "Motor",
+     "role": "misfire:3",
+     "unit": "",
+     "conv": null,
+     "bix": 0,
+     "len": 16,
+     "mul": 1,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 65535,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "7E0",
+   "rax": "7E8",
+   "svc": "22",
+   "pid": "1611",
+   "freq": 1,
+   "signals": [
+    {
+     "id": "FORD_MIS_CNT_4",
+     "name": "Fallas de encendido, cilindro 4",
+     "group": "Motor",
+     "role": "misfire:4",
+     "unit": "",
+     "conv": null,
+     "bix": 0,
+     "len": 16,
+     "mul": 1,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 65535,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "7E0",
+   "rax": "7E8",
+   "svc": "22",
+   "pid": "1612",
+   "freq": 1,
+   "signals": [
+    {
+     "id": "FORD_MIS_CNT_5",
+     "name": "Fallas de encendido, cilindro 5",
+     "group": "Motor",
+     "role": "misfire:5",
+     "unit": "",
+     "conv": null,
+     "bix": 0,
+     "len": 16,
+     "mul": 1,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 65535,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "7E0",
+   "rax": "7E8",
+   "svc": "22",
+   "pid": "1613",
+   "freq": 1,
+   "signals": [
+    {
+     "id": "FORD_MIS_CNT_6",
+     "name": "Fallas de encendido, cilindro 6",
+     "group": "Motor",
+     "role": "misfire:6",
+     "unit": "",
+     "conv": null,
+     "bix": 0,
+     "len": 16,
+     "mul": 1,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 65535,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "7E0",
+   "rax": "7E8",
+   "svc": "22",
+   "pid": "1614",
+   "freq": 1,
+   "signals": [
+    {
+     "id": "FORD_MIS_CNT_7",
+     "name": "Fallas de encendido, cilindro 7",
+     "group": "Motor",
+     "role": "misfire:7",
+     "unit": "",
+     "conv": null,
+     "bix": 0,
+     "len": 16,
+     "mul": 1,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 65535,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "7E0",
+   "rax": "7E8",
+   "svc": "22",
+   "pid": "1615",
+   "freq": 1,
+   "signals": [
+    {
+     "id": "FORD_MIS_CNT_8",
+     "name": "Fallas de encendido, cilindro 8",
+     "group": "Motor",
+     "role": "misfire:8",
+     "unit": "",
+     "conv": null,
+     "bix": 0,
+     "len": 16,
+     "mul": 1,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 65535,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "7E0",
+   "rax": "7E8",
+   "svc": "22",
+   "pid": "1E1C",
+   "freq": 1,
+   "signals": [
+    {
+     "id": "FORD_TOT_7E0",
+     "name": "Temperatura del aceite de la caja",
+     "group": "Caja",
+     "role": "atf",
+     "unit": "°C",
+     "conv": null,
+     "bix": 0,
+     "len": 16,
+     "mul": 1,
+     "div": 16,
+     "add": 0,
+     "min": -500,
+     "max": 500,
+     "sign": true,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    },
+    {
+     "id": "FORD_TOT",
+     "name": "Temperatura del aceite de la caja (lectura 2)",
+     "group": "Caja",
+     "role": "atf",
+     "unit": "°C",
+     "conv": null,
+     "bix": 0,
+     "len": 16,
+     "mul": 1,
+     "div": 16,
+     "add": 0,
+     "min": -500,
+     "max": 500,
+     "sign": true,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "7E0",
+   "rax": "7E8",
+   "svc": "22",
+   "pid": "DD01",
+   "freq": 30,
+   "signals": [
+    {
+     "id": "FORD_ODO_7E0",
+     "name": "Kilometraje según el computador del motor",
+     "group": "Kilometraje",
+     "role": "odo:el computador del motor",
+     "unit": "km",
+     "conv": null,
+     "bix": 0,
+     "len": 24,
+     "mul": 1,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 16777215,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    },
+    {
+     "id": "FORD_MAX_ODO_7E0",
+     "name": "Kilometraje según el computador del motor (lectura 2)",
+     "group": "Kilometraje",
+     "role": "odo:el computador del motor",
+     "unit": "km",
+     "conv": null,
+     "bix": 0,
+     "len": 24,
+     "mul": 1,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 16777215,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": 16777215
+    }
+   ]
+  },
+  {
+   "hdr": "7E0",
+   "rax": "7E8",
+   "svc": "22",
+   "pid": "F431",
+   "freq": 30,
+   "signals": [
+    {
+     "id": "FORD_DIST_DTC_CLR",
+     "name": "Km desde el último borrado de códigos",
+     "group": "Historial",
+     "role": "dtc_clear_km",
+     "unit": "km",
+     "conv": null,
+     "bix": 0,
+     "len": 16,
+     "mul": 1,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 65535,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "7E0",
+   "rax": "7E8",
+   "svc": "22",
+   "pid": "F4A6",
+   "freq": 30,
+   "signals": [
+    {
+     "id": "FORD_PCM_VEH_ODO",
+     "name": "Kilometraje según el computador del motor (lectura 3)",
+     "group": "Kilometraje",
+     "role": "odo:el computador del motor",
+     "unit": "km",
+     "conv": null,
+     "bix": 0,
+     "len": 32,
+     "mul": 1,
+     "div": 10,
+     "add": 0,
+     "min": 0,
+     "max": 429496729.5,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "7E1",
+   "rax": "7E9",
+   "svc": "22",
+   "pid": "1E1C",
+   "freq": 5,
+   "signals": [
+    {
+     "id": "FORD_ATF_T_VAR_4",
+     "name": "Temperatura del aceite de la caja (lectura 3)",
+     "group": "Caja",
+     "role": "atf",
+     "unit": "°C",
+     "conv": null,
+     "bix": 0,
+     "len": 16,
+     "mul": 1,
+     "div": 16,
+     "add": 0,
+     "min": 0,
+     "max": 4095,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "7E1",
+   "rax": "7E9",
+   "svc": "22",
+   "pid": "1E3F",
+   "freq": 5,
+   "signals": [
+    {
+     "id": "FORD_ATF_T_VAR_5",
+     "name": "Temperatura del aceite de la caja (lectura 4)",
+     "group": "Caja",
+     "role": "atf",
+     "unit": "°C",
+     "conv": null,
+     "bix": 0,
+     "len": 16,
+     "mul": 1,
+     "div": 1,
+     "add": 0,
+     "min": -32768,
+     "max": 32767,
+     "sign": true,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "7E4",
+   "rax": "7EC",
+   "svc": "22",
+   "pid": "490C",
+   "freq": 3600,
+   "signals": [
+    {
+     "id": "FORD_HVBAT_SOH",
+     "name": "Salud de la batería de alto voltaje",
+     "group": "Batería",
+     "role": "soh",
+     "unit": "%",
+     "conv": null,
+     "bix": 0,
+     "len": 8,
+     "mul": 1,
+     "div": 2,
+     "add": 0,
+     "min": 0,
+     "max": 100,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  }
+ ]
+}

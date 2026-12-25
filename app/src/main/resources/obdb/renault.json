@@ -1,0 +1,1112 @@
+{
+ "brand": "Renault",
+ "source": "OBDb · https://github.com/OBDb/Renault, https://github.com/OBDb/Dacia",
+ "license": "CC BY-SA 4.0 · https://creativecommons.org/licenses/by-sa/4.0/",
+ "notice": "Selección automática y traducción al español de los datos de OBDb para Faro. Obra derivada bajo la misma licencia (CC BY-SA 4.0).",
+ "commands": [
+  {
+   "hdr": "740",
+   "rax": "760",
+   "svc": "22",
+   "pid": "0100",
+   "freq": 1,
+   "signals": [
+    {
+     "id": "RENAULT_STEER_ANGLE",
+     "name": "Ángulo del volante",
+     "group": "Ruedas",
+     "role": "steer",
+     "unit": "°",
+     "conv": null,
+     "bix": 0,
+     "len": 16,
+     "mul": 1,
+     "div": 1,
+     "add": -32768,
+     "min": -32768,
+     "max": 32767,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    },
+    {
+     "id": "RENAULT_STEER_WHL_ANG",
+     "name": "Ángulo del volante (lectura 2)",
+     "group": "Ruedas",
+     "role": "steer",
+     "unit": "°",
+     "conv": null,
+     "bix": 0,
+     "len": 16,
+     "mul": 1,
+     "div": 10,
+     "add": -3276.7,
+     "min": -3276,
+     "max": 3276,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "740",
+   "rax": "760",
+   "svc": "22",
+   "pid": "4B00",
+   "freq": 1,
+   "signals": [
+    {
+     "id": "RENAULT_FL_VSS",
+     "name": "Rueda delantera izquierda",
+     "group": "Ruedas",
+     "role": "wheel:FL",
+     "unit": "km/h",
+     "conv": null,
+     "bix": 0,
+     "len": 16,
+     "mul": 1,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 65535,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "740",
+   "rax": "760",
+   "svc": "22",
+   "pid": "4B01",
+   "freq": 1,
+   "signals": [
+    {
+     "id": "RENAULT_FR_VSS",
+     "name": "Rueda delantera derecha",
+     "group": "Ruedas",
+     "role": "wheel:FR",
+     "unit": "km/h",
+     "conv": null,
+     "bix": 0,
+     "len": 16,
+     "mul": 1,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 65535,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "740",
+   "rax": "760",
+   "svc": "22",
+   "pid": "4B02",
+   "freq": 1,
+   "signals": [
+    {
+     "id": "RENAULT_RL_VSS",
+     "name": "Rueda trasera izquierda",
+     "group": "Ruedas",
+     "role": "wheel:RL",
+     "unit": "km/h",
+     "conv": null,
+     "bix": 0,
+     "len": 16,
+     "mul": 1,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 65535,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "740",
+   "rax": "760",
+   "svc": "22",
+   "pid": "4B03",
+   "freq": 1,
+   "signals": [
+    {
+     "id": "RENAULT_RR_VSS",
+     "name": "Rueda trasera derecha",
+     "group": "Ruedas",
+     "role": "wheel:RR",
+     "unit": "km/h",
+     "conv": null,
+     "bix": 0,
+     "len": 16,
+     "mul": 1,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 65535,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "740",
+   "rax": "760",
+   "svc": "22",
+   "pid": "4B06",
+   "freq": 1,
+   "signals": [
+    {
+     "id": "RENAULT_ODO",
+     "name": "Kilometraje según el módulo 740",
+     "group": "Kilometraje",
+     "role": "odo:el módulo 740",
+     "unit": "km",
+     "conv": null,
+     "bix": 0,
+     "len": 32,
+     "mul": 1,
+     "div": 100,
+     "add": 0,
+     "min": 0,
+     "max": 42949672.95,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "743",
+   "rax": null,
+   "svc": "22",
+   "pid": "0207",
+   "freq": 30,
+   "signals": [
+    {
+     "id": "RENAULT_ODO_KM",
+     "name": "Kilometraje según el módulo 743",
+     "group": "Kilometraje",
+     "role": "odo:el módulo 743",
+     "unit": "km",
+     "conv": null,
+     "bix": 0,
+     "len": 24,
+     "mul": 1,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 16777215,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    },
+    {
+     "id": "RENAULT_ODO_V2",
+     "name": "Kilometraje según el módulo 743 (lectura 2)",
+     "group": "Kilometraje",
+     "role": "odo:el módulo 743",
+     "unit": "km",
+     "conv": null,
+     "bix": 0,
+     "len": 24,
+     "mul": 1,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 16777215,
+     "sign": false,
+     "blsb": true,
+     "nullmin": 0,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "745",
+   "rax": "765",
+   "svc": "22",
+   "pid": "6300",
+   "freq": 60,
+   "signals": [
+    {
+     "id": "RENAULT_TP_FL",
+     "name": "Presión del neumático delantero izquierdo",
+     "group": "Neumáticos",
+     "role": "tire",
+     "unit": "psi",
+     "conv": "kpa_psi",
+     "bix": 0,
+     "len": 16,
+     "mul": 3,
+     "div": 4,
+     "add": 0,
+     "min": 0,
+     "max": 767.25,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": 767.25
+    },
+    {
+     "id": "RENAULT_TP_FR",
+     "name": "Presión del neumático delantero derecho",
+     "group": "Neumáticos",
+     "role": "tire",
+     "unit": "psi",
+     "conv": "kpa_psi",
+     "bix": 16,
+     "len": 16,
+     "mul": 3,
+     "div": 4,
+     "add": 0,
+     "min": 0,
+     "max": 767.25,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": 767.25
+    },
+    {
+     "id": "RENAULT_TP_RL",
+     "name": "Presión del neumático trasero izquierdo",
+     "group": "Neumáticos",
+     "role": "tire",
+     "unit": "psi",
+     "conv": "kpa_psi",
+     "bix": 32,
+     "len": 16,
+     "mul": 3,
+     "div": 4,
+     "add": 0,
+     "min": 0,
+     "max": 767.25,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": 767.25
+    },
+    {
+     "id": "RENAULT_TP_RR",
+     "name": "Presión del neumático trasero derecho",
+     "group": "Neumáticos",
+     "role": "tire",
+     "unit": "psi",
+     "conv": "kpa_psi",
+     "bix": 48,
+     "len": 16,
+     "mul": 3,
+     "div": 4,
+     "add": 0,
+     "min": 0,
+     "max": 767.25,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": 767.25
+    }
+   ]
+  },
+  {
+   "hdr": "745",
+   "rax": "765",
+   "svc": "22",
+   "pid": "6301",
+   "freq": 60,
+   "signals": [
+    {
+     "id": "RENAULT_TP_FR_V2",
+     "name": "Presión del neumático delantero derecho (lectura 2)",
+     "group": "Neumáticos",
+     "role": "tire",
+     "unit": "psi",
+     "conv": "kpa_psi",
+     "bix": 0,
+     "len": 16,
+     "mul": 3,
+     "div": 4,
+     "add": 0,
+     "min": 0,
+     "max": 767.25,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": 767.25
+    }
+   ]
+  },
+  {
+   "hdr": "745",
+   "rax": "765",
+   "svc": "22",
+   "pid": "6302",
+   "freq": 60,
+   "signals": [
+    {
+     "id": "RENAULT_TP_RL_V2",
+     "name": "Presión del neumático trasero izquierdo (lectura 2)",
+     "group": "Neumáticos",
+     "role": "tire",
+     "unit": "psi",
+     "conv": "kpa_psi",
+     "bix": 0,
+     "len": 16,
+     "mul": 3,
+     "div": 4,
+     "add": 0,
+     "min": 0,
+     "max": 767.25,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": 767.25
+    }
+   ]
+  },
+  {
+   "hdr": "745",
+   "rax": "765",
+   "svc": "22",
+   "pid": "6303",
+   "freq": 60,
+   "signals": [
+    {
+     "id": "RENAULT_TP_RR_V2",
+     "name": "Presión del neumático trasero derecho (lectura 2)",
+     "group": "Neumáticos",
+     "role": "tire",
+     "unit": "psi",
+     "conv": "kpa_psi",
+     "bix": 0,
+     "len": 16,
+     "mul": 3,
+     "div": 4,
+     "add": 0,
+     "min": 0,
+     "max": 767.25,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": 767.25
+    }
+   ]
+  },
+  {
+   "hdr": "7E0",
+   "rax": null,
+   "svc": "22",
+   "pid": "2841",
+   "freq": 1,
+   "signals": [
+    {
+     "id": "RENAULT_CYL1_MISFIRE_CNT",
+     "name": "Fallas de encendido, cilindro 1",
+     "group": "Motor",
+     "role": "misfire:1",
+     "unit": "",
+     "conv": null,
+     "bix": 0,
+     "len": 16,
+     "mul": 1,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 65535,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "7E0",
+   "rax": null,
+   "svc": "22",
+   "pid": "2842",
+   "freq": 1,
+   "signals": [
+    {
+     "id": "RENAULT_CYL2_MISFIRE_CNT",
+     "name": "Fallas de encendido, cilindro 2",
+     "group": "Motor",
+     "role": "misfire:2",
+     "unit": "",
+     "conv": null,
+     "bix": 0,
+     "len": 16,
+     "mul": 1,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 65535,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "7E0",
+   "rax": null,
+   "svc": "22",
+   "pid": "2843",
+   "freq": 1,
+   "signals": [
+    {
+     "id": "RENAULT_CYL3_MISFIRE_CNT",
+     "name": "Fallas de encendido, cilindro 3",
+     "group": "Motor",
+     "role": "misfire:3",
+     "unit": "",
+     "conv": null,
+     "bix": 0,
+     "len": 16,
+     "mul": 1,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 65535,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "7E0",
+   "rax": "7E8",
+   "svc": "22",
+   "pid": "2007",
+   "freq": 1,
+   "signals": [
+    {
+     "id": "RENAULT_EST_OIL_T",
+     "name": "Temperatura del aceite del motor",
+     "group": "Motor",
+     "role": "oil_temp",
+     "unit": "°C",
+     "conv": null,
+     "bix": 0,
+     "len": 16,
+     "mul": 1,
+     "div": 10,
+     "add": -273,
+     "min": -273,
+     "max": 6280.5,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "7E0",
+   "rax": "7E8",
+   "svc": "22",
+   "pid": "2844",
+   "freq": 1,
+   "signals": [
+    {
+     "id": "RENAULT_CYL4_MISFIRE_CNT",
+     "name": "Fallas de encendido, cilindro 4",
+     "group": "Motor",
+     "role": "misfire:4",
+     "unit": "",
+     "conv": null,
+     "bix": 0,
+     "len": 16,
+     "mul": 1,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 65535,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "7E0",
+   "rax": "7E8",
+   "svc": "22",
+   "pid": "2C5B",
+   "freq": 0.25,
+   "signals": [
+    {
+     "id": "RENAULT_CURRENT_GEAR_POS_7E0",
+     "name": "Marcha actual",
+     "group": "Caja",
+     "role": "gear",
+     "unit": "",
+     "conv": null,
+     "bix": 0,
+     "len": 8,
+     "mul": 1,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 255,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "7E1",
+   "rax": "7E9",
+   "svc": "21",
+   "pid": "A6",
+   "freq": 5,
+   "signals": [
+    {
+     "id": "RENAULT_GEARBOX_OIL_T_7E1",
+     "name": "Temperatura del aceite de la caja",
+     "group": "Caja",
+     "role": "atf",
+     "unit": "°C",
+     "conv": null,
+     "bix": 248,
+     "len": 8,
+     "mul": 1,
+     "div": 1,
+     "add": -40,
+     "min": -40,
+     "max": 215,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "7E1",
+   "rax": "7E9",
+   "svc": "22",
+   "pid": "0031",
+   "freq": 0.25,
+   "signals": [
+    {
+     "id": "RENAULT_CURRENT_GEAR_POS_V2",
+     "name": "Marcha actual (lectura 2)",
+     "group": "Caja",
+     "role": "gear",
+     "unit": "",
+     "conv": null,
+     "bix": 0,
+     "len": 16,
+     "mul": 1,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 65535,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "7E1",
+   "rax": "7E9",
+   "svc": "22",
+   "pid": "1121",
+   "freq": 5,
+   "signals": [
+    {
+     "id": "RENAULT_GEARBOX_OIL_T_7E1_2",
+     "name": "Temperatura del aceite de la caja (lectura 2)",
+     "group": "Caja",
+     "role": "atf",
+     "unit": "°C",
+     "conv": null,
+     "bix": 0,
+     "len": 8,
+     "mul": 1,
+     "div": 1,
+     "add": -40,
+     "min": -40,
+     "max": 215,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "740",
+   "rax": null,
+   "svc": "22",
+   "pid": "4B00",
+   "freq": 0.25,
+   "signals": [
+    {
+     "id": "DACIA_FL_VSS",
+     "name": "Rueda delantera izquierda (lectura 2)",
+     "group": "Ruedas",
+     "role": "wheel:FL",
+     "unit": "km/h",
+     "conv": null,
+     "bix": 0,
+     "len": 16,
+     "mul": 1,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 65535,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "740",
+   "rax": null,
+   "svc": "22",
+   "pid": "4B01",
+   "freq": 0.25,
+   "signals": [
+    {
+     "id": "DACIA_FR_VSS",
+     "name": "Rueda delantera derecha (lectura 2)",
+     "group": "Ruedas",
+     "role": "wheel:FR",
+     "unit": "km/h",
+     "conv": null,
+     "bix": 0,
+     "len": 16,
+     "mul": 1,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 65535,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "740",
+   "rax": null,
+   "svc": "22",
+   "pid": "4B02",
+   "freq": 0.25,
+   "signals": [
+    {
+     "id": "DACIA_RL_VSS",
+     "name": "Rueda trasera izquierda (lectura 2)",
+     "group": "Ruedas",
+     "role": "wheel:RL",
+     "unit": "km/h",
+     "conv": null,
+     "bix": 0,
+     "len": 16,
+     "mul": 1,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 65535,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "740",
+   "rax": null,
+   "svc": "22",
+   "pid": "4B03",
+   "freq": 0.25,
+   "signals": [
+    {
+     "id": "DACIA_RR_VSS",
+     "name": "Rueda trasera derecha (lectura 2)",
+     "group": "Ruedas",
+     "role": "wheel:RR",
+     "unit": "km/h",
+     "conv": null,
+     "bix": 0,
+     "len": 16,
+     "mul": 1,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 65535,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "740",
+   "rax": null,
+   "svc": "22",
+   "pid": "4B06",
+   "freq": 1,
+   "signals": [
+    {
+     "id": "DACIA_ODO",
+     "name": "Kilometraje según el módulo 740 (lectura 2)",
+     "group": "Kilometraje",
+     "role": "odo:el módulo 740",
+     "unit": "km",
+     "conv": null,
+     "bix": 0,
+     "len": 32,
+     "mul": 1,
+     "div": 100,
+     "add": 0,
+     "min": 0,
+     "max": 42949672.95,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "745",
+   "rax": "765",
+   "svc": "22",
+   "pid": "6300",
+   "freq": 60,
+   "signals": [
+    {
+     "id": "DACIA_TP_FL",
+     "name": "Presión del neumático delantero izquierdo (lectura 2)",
+     "group": "Neumáticos",
+     "role": "tire",
+     "unit": "psi",
+     "conv": "kpa_psi",
+     "bix": 0,
+     "len": 16,
+     "mul": 3,
+     "div": 4,
+     "add": 0,
+     "min": 0,
+     "max": 767.25,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": 767.25
+    },
+    {
+     "id": "DACIA_TP_FR",
+     "name": "Presión del neumático delantero derecho (lectura 3)",
+     "group": "Neumáticos",
+     "role": "tire",
+     "unit": "psi",
+     "conv": "kpa_psi",
+     "bix": 16,
+     "len": 16,
+     "mul": 3,
+     "div": 4,
+     "add": 0,
+     "min": 0,
+     "max": 767.25,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": 767.25
+    },
+    {
+     "id": "DACIA_TP_RL",
+     "name": "Presión del neumático trasero izquierdo (lectura 3)",
+     "group": "Neumáticos",
+     "role": "tire",
+     "unit": "psi",
+     "conv": "kpa_psi",
+     "bix": 32,
+     "len": 16,
+     "mul": 3,
+     "div": 4,
+     "add": 0,
+     "min": 0,
+     "max": 767.25,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": 767.25
+    },
+    {
+     "id": "DACIA_TP_RR",
+     "name": "Presión del neumático trasero derecho (lectura 3)",
+     "group": "Neumáticos",
+     "role": "tire",
+     "unit": "psi",
+     "conv": "kpa_psi",
+     "bix": 48,
+     "len": 16,
+     "mul": 3,
+     "div": 4,
+     "add": 0,
+     "min": 0,
+     "max": 767.25,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": 767.25
+    }
+   ]
+  },
+  {
+   "hdr": "745",
+   "rax": "765",
+   "svc": "22",
+   "pid": "6301",
+   "freq": 60,
+   "signals": [
+    {
+     "id": "DACIA_TP_FR_V2",
+     "name": "Presión del neumático delantero derecho (lectura 4)",
+     "group": "Neumáticos",
+     "role": "tire",
+     "unit": "psi",
+     "conv": "kpa_psi",
+     "bix": 0,
+     "len": 16,
+     "mul": 3,
+     "div": 4,
+     "add": 0,
+     "min": 0,
+     "max": 767.25,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": 767.25
+    }
+   ]
+  },
+  {
+   "hdr": "7E0",
+   "rax": "7E8",
+   "svc": "22",
+   "pid": "2007",
+   "freq": 1,
+   "signals": [
+    {
+     "id": "DACIA_EST_OIL_T",
+     "name": "Temperatura del aceite del motor (lectura 2)",
+     "group": "Motor",
+     "role": "oil_temp",
+     "unit": "°C",
+     "conv": null,
+     "bix": 0,
+     "len": 16,
+     "mul": 1,
+     "div": 10,
+     "add": -273,
+     "min": -273,
+     "max": 6280.5,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "7E0",
+   "rax": "7E8",
+   "svc": "22",
+   "pid": "2841",
+   "freq": 1,
+   "signals": [
+    {
+     "id": "DACIA_CYL1_MISFIRE_CNT",
+     "name": "Fallas de encendido, cilindro 1 (lectura 2)",
+     "group": "Motor",
+     "role": "misfire:1",
+     "unit": "",
+     "conv": null,
+     "bix": 0,
+     "len": 16,
+     "mul": 1,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 65535,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "7E0",
+   "rax": "7E8",
+   "svc": "22",
+   "pid": "2842",
+   "freq": 1,
+   "signals": [
+    {
+     "id": "DACIA_CYL2_MISFIRE_CNT",
+     "name": "Fallas de encendido, cilindro 2 (lectura 2)",
+     "group": "Motor",
+     "role": "misfire:2",
+     "unit": "",
+     "conv": null,
+     "bix": 0,
+     "len": 16,
+     "mul": 1,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 65535,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "7E0",
+   "rax": "7E8",
+   "svc": "22",
+   "pid": "2843",
+   "freq": 1,
+   "signals": [
+    {
+     "id": "DACIA_CYL3_MISFIRE_CNT",
+     "name": "Fallas de encendido, cilindro 3 (lectura 2)",
+     "group": "Motor",
+     "role": "misfire:3",
+     "unit": "",
+     "conv": null,
+     "bix": 0,
+     "len": 16,
+     "mul": 1,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 65535,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "7E0",
+   "rax": "7E8",
+   "svc": "22",
+   "pid": "2844",
+   "freq": 1,
+   "signals": [
+    {
+     "id": "DACIA_CYL4_MISFIRE_CNT",
+     "name": "Fallas de encendido, cilindro 4 (lectura 2)",
+     "group": "Motor",
+     "role": "misfire:4",
+     "unit": "",
+     "conv": null,
+     "bix": 0,
+     "len": 16,
+     "mul": 1,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 65535,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "7E1",
+   "rax": "7E9",
+   "svc": "21",
+   "pid": "A6",
+   "freq": 5,
+   "signals": [
+    {
+     "id": "DACIA_GEARBOX_OIL_T_7E1",
+     "name": "Temperatura del aceite de la caja (lectura 3)",
+     "group": "Caja",
+     "role": "atf",
+     "unit": "°C",
+     "conv": null,
+     "bix": 248,
+     "len": 8,
+     "mul": 1,
+     "div": 1,
+     "add": -40,
+     "min": -40,
+     "max": 215,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "7E1",
+   "rax": "7E9",
+   "svc": "22",
+   "pid": "1121",
+   "freq": 5,
+   "signals": [
+    {
+     "id": "DACIA_GEARBOX_OIL_T_7E1_2",
+     "name": "Temperatura del aceite de la caja (lectura 4)",
+     "group": "Caja",
+     "role": "atf",
+     "unit": "°C",
+     "conv": null,
+     "bix": 0,
+     "len": 8,
+     "mul": 1,
+     "div": 1,
+     "add": -40,
+     "min": -40,
+     "max": 215,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  }
+ ]
+}

@@ -274,7 +274,8 @@ fun VehicleScreen(state: UiState) {
         item {
             SectionCard(title = "Créditos") {
                 Text(
-                    cl.faro.brand.BrandCatalog.all.joinToString(" ") { it.credit } + " Gracias a la comunidad de OBDb por documentar estos datos.",
+                    "Datos de fábrica de " + cl.faro.brand.BrandCatalog.all.joinToString(", ") { it.name } +
+                        ": OBDb (github.com/OBDb), licencia CC BY-SA 4.0. Gracias a su comunidad por documentarlos.",
                     style = MaterialTheme.typography.bodySmall, color = TextMuted,
                 )
             }

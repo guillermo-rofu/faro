@@ -102,9 +102,12 @@ data class BrandProfile(
     val credit: String get() = "Datos propios de $name: OBDb (github.com/OBDb), licencia CC BY-SA 4.0."
     val signals: Map<String, BrandSignal> by lazy { commands.flatMap { it.signals }.associateBy { it.id } }
 
+    /** ¿Es de esta marca? Por la marca de la ficha (palabra completa) o por el comienzo del VIN (2 o 3 caracteres). */
     fun matches(make: String?, vin: String?): Boolean {
-        val m = make.orEmpty().uppercase()
-        return makes.any { m.contains(it) } || vin.orEmpty().uppercase().take(3) in wmi
+        val m = make.orEmpty().uppercase().trim()
+        val v = vin.orEmpty().uppercase()
+        return makes.any { mk -> mk.isNotBlank() && Regex("(^|[^A-ZÀ-Ý])" + Regex.escape(mk.trim()) + "($|[^A-ZÀ-Ý])").containsMatchIn(m) } ||
+            (v.length >= 3 && wmi.any { v.startsWith(it) })
     }
 
     fun signal(id: String): BrandSignal? = signals[id]
@@ -128,7 +131,22 @@ object BrandCatalog {
         )
     }
 
-    val all: List<BrandProfile> get() = listOf(mitsubishi, suzuki)
+    /** Marcas con selección automática (tools/obdb_brands.py → resources/obdb/index.json). */
+    private val indexed: List<BrandProfile> by lazy {
+        val text = BrandCatalog::class.java.getResourceAsStream("/obdb/index.json")?.bufferedReader()?.use { it.readText() }
+            ?: return@lazy emptyList()
+        Json.parseToJsonElement(text).jsonObject["brands"]?.jsonArray.orEmpty().mapNotNull { e ->
+            val o = e as? JsonObject ?: return@mapNotNull null
+            val key = o.str("key") ?: return@mapNotNull null
+            BrandProfile(
+                o.str("name") ?: key, load(key),
+                (o["makes"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.content },
+                (o["wmi"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.content }.toSet(),
+            )
+        }
+    }
+
+    val all: List<BrandProfile> by lazy { listOf(mitsubishi, suzuki) + indexed }
 
     /** El catálogo de la marca del auto, si hay uno. */
     fun forVehicle(make: String?, vin: String?): BrandProfile? = all.firstOrNull { it.matches(make, vin) && it.commands.isNotEmpty() }

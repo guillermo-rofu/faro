@@ -1,0 +1,1223 @@
+{
+ "brand": "Chevrolet",
+ "source": "OBDb · https://github.com/OBDb/Chevrolet, https://github.com/OBDb/GMC",
+ "license": "CC BY-SA 4.0 · https://creativecommons.org/licenses/by-sa/4.0/",
+ "notice": "Selección automática y traducción al español de los datos de OBDb para Faro. Obra derivada bajo la misma licencia (CC BY-SA 4.0).",
+ "commands": [
+  {
+   "hdr": "241",
+   "rax": "641",
+   "svc": "22",
+   "pid": "5005",
+   "freq": 15,
+   "signals": [
+    {
+     "id": "CHEVROLET_TP_FL",
+     "name": "Presión del neumático delantero izquierdo",
+     "group": "Neumáticos",
+     "role": "tire",
+     "unit": "psi",
+     "conv": "kpa_psi",
+     "bix": 0,
+     "len": 16,
+     "mul": 1,
+     "div": 16,
+     "add": 0,
+     "min": 0,
+     "max": 4095.9375,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    },
+    {
+     "id": "CHEVROLET_TP_FL_241",
+     "name": "Presión del neumático delantero izquierdo (lectura 2)",
+     "group": "Neumáticos",
+     "role": "tire",
+     "unit": "psi",
+     "conv": "kpa_psi",
+     "bix": 0,
+     "len": 16,
+     "mul": 1,
+     "div": 16,
+     "add": 0,
+     "min": 0,
+     "max": 4095.9375,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "241",
+   "rax": "641",
+   "svc": "22",
+   "pid": "5006",
+   "freq": 15,
+   "signals": [
+    {
+     "id": "CHEVROLET_TP_FR",
+     "name": "Presión del neumático delantero derecho",
+     "group": "Neumáticos",
+     "role": "tire",
+     "unit": "psi",
+     "conv": "kpa_psi",
+     "bix": 0,
+     "len": 16,
+     "mul": 1,
+     "div": 16,
+     "add": 0,
+     "min": 0,
+     "max": 4095.9375,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    },
+    {
+     "id": "CHEVROLET_TP_FR_241",
+     "name": "Presión del neumático delantero derecho (lectura 2)",
+     "group": "Neumáticos",
+     "role": "tire",
+     "unit": "psi",
+     "conv": "kpa_psi",
+     "bix": 0,
+     "len": 16,
+     "mul": 1,
+     "div": 16,
+     "add": 0,
+     "min": 0,
+     "max": 4095.9375,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "241",
+   "rax": "641",
+   "svc": "22",
+   "pid": "5007",
+   "freq": 15,
+   "signals": [
+    {
+     "id": "CHEVROLET_TP_RR",
+     "name": "Presión del neumático trasero derecho",
+     "group": "Neumáticos",
+     "role": "tire",
+     "unit": "psi",
+     "conv": "kpa_psi",
+     "bix": 0,
+     "len": 16,
+     "mul": 1,
+     "div": 16,
+     "add": 0,
+     "min": 0,
+     "max": 4095.9375,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "241",
+   "rax": "641",
+   "svc": "22",
+   "pid": "5008",
+   "freq": 15,
+   "signals": [
+    {
+     "id": "CHEVROLET_TP_RL",
+     "name": "Presión del neumático trasero izquierdo",
+     "group": "Neumáticos",
+     "role": "tire",
+     "unit": "psi",
+     "conv": "kpa_psi",
+     "bix": 0,
+     "len": 16,
+     "mul": 1,
+     "div": 16,
+     "add": 0,
+     "min": 0,
+     "max": 4095.9375,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "760",
+   "rax": "768",
+   "svc": "22",
+   "pid": "4051",
+   "freq": 0.25,
+   "signals": [
+    {
+     "id": "CHEVROLET_FL_WHL_SPD",
+     "name": "Rueda delantera izquierda",
+     "group": "Ruedas",
+     "role": "wheel:FL",
+     "unit": "km/h",
+     "conv": null,
+     "bix": 0,
+     "len": 8,
+     "mul": 1,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 255,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "760",
+   "rax": "768",
+   "svc": "22",
+   "pid": "4052",
+   "freq": 0.25,
+   "signals": [
+    {
+     "id": "CHEVROLET_FR_WHL_SPD",
+     "name": "Rueda delantera derecha",
+     "group": "Ruedas",
+     "role": "wheel:FR",
+     "unit": "km/h",
+     "conv": null,
+     "bix": 0,
+     "len": 8,
+     "mul": 1,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 255,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "760",
+   "rax": "768",
+   "svc": "22",
+   "pid": "4053",
+   "freq": 0.25,
+   "signals": [
+    {
+     "id": "CHEVROLET_RR_WHL_SPD",
+     "name": "Rueda trasera derecha",
+     "group": "Ruedas",
+     "role": "wheel:RR",
+     "unit": "km/h",
+     "conv": null,
+     "bix": 0,
+     "len": 8,
+     "mul": 1,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 255,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "760",
+   "rax": "768",
+   "svc": "22",
+   "pid": "4054",
+   "freq": 0.25,
+   "signals": [
+    {
+     "id": "CHEVROLET_RL_WHL_SPD",
+     "name": "Rueda trasera izquierda",
+     "group": "Ruedas",
+     "role": "wheel:RL",
+     "unit": "km/h",
+     "conv": null,
+     "bix": 0,
+     "len": 8,
+     "mul": 1,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 255,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "7E0",
+   "rax": "7E8",
+   "svc": "22",
+   "pid": "005C",
+   "freq": 5,
+   "signals": [
+    {
+     "id": "CHEVROLET_EOT_7E0",
+     "name": "Temperatura del aceite del motor",
+     "group": "Motor",
+     "role": "oil_temp",
+     "unit": "°C",
+     "conv": null,
+     "bix": 0,
+     "len": 8,
+     "mul": 1,
+     "div": 1,
+     "add": -40,
+     "min": -40,
+     "max": 215,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "7E0",
+   "rax": "7E8",
+   "svc": "22",
+   "pid": "115C",
+   "freq": 1,
+   "signals": [
+    {
+     "id": "CHEVROLET_EOP_2",
+     "name": "Presión del aceite del motor",
+     "group": "Motor",
+     "role": "oil_press",
+     "unit": "bar",
+     "conv": "psi_bar",
+     "bix": 0,
+     "len": 8,
+     "mul": 3,
+     "div": 5,
+     "add": -21.6,
+     "min": -21.6,
+     "max": 131.39,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": 131.39
+    }
+   ]
+  },
+  {
+   "hdr": "7E0",
+   "rax": "7E8",
+   "svc": "22",
+   "pid": "119F",
+   "freq": 30,
+   "signals": [
+    {
+     "id": "CHEVROLET_REMAINING_OIL_LIFE",
+     "name": "Vida útil restante del aceite",
+     "group": "Mantención",
+     "role": "oil_life",
+     "unit": "%",
+     "conv": null,
+     "bix": 0,
+     "len": 8,
+     "mul": 1,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 255,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "7E0",
+   "rax": "7E8",
+   "svc": "22",
+   "pid": "11EA",
+   "freq": 1,
+   "signals": [
+    {
+     "id": "CHEVROLET_MISFIRES_C5_CUR_7E0",
+     "name": "Fallas de encendido, cilindro 5",
+     "group": "Motor",
+     "role": "misfire:5",
+     "unit": "",
+     "conv": null,
+     "bix": 0,
+     "len": 8,
+     "mul": 1,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 255,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "7E0",
+   "rax": "7E8",
+   "svc": "22",
+   "pid": "11EB",
+   "freq": 1,
+   "signals": [
+    {
+     "id": "CHEVROLET_MISFIRES_C6_CUR_7E0",
+     "name": "Fallas de encendido, cilindro 6",
+     "group": "Motor",
+     "role": "misfire:6",
+     "unit": "",
+     "conv": null,
+     "bix": 0,
+     "len": 8,
+     "mul": 1,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 255,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "7E0",
+   "rax": "7E8",
+   "svc": "22",
+   "pid": "1205",
+   "freq": 1,
+   "signals": [
+    {
+     "id": "CHEVROLET_MISFIRES_C2_CUR_7E0",
+     "name": "Fallas de encendido, cilindro 2",
+     "group": "Motor",
+     "role": "misfire:2",
+     "unit": "",
+     "conv": null,
+     "bix": 0,
+     "len": 8,
+     "mul": 1,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 255,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "7E0",
+   "rax": "7E8",
+   "svc": "22",
+   "pid": "1206",
+   "freq": 1,
+   "signals": [
+    {
+     "id": "CHEVROLET_MISFIRES_C1_CUR_7E0",
+     "name": "Fallas de encendido, cilindro 1",
+     "group": "Motor",
+     "role": "misfire:1",
+     "unit": "",
+     "conv": null,
+     "bix": 0,
+     "len": 8,
+     "mul": 1,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 255,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "7E0",
+   "rax": "7E8",
+   "svc": "22",
+   "pid": "1207",
+   "freq": 1,
+   "signals": [
+    {
+     "id": "CHEVROLET_MISFIRES_C3_CUR_7E0",
+     "name": "Fallas de encendido, cilindro 3",
+     "group": "Motor",
+     "role": "misfire:3",
+     "unit": "",
+     "conv": null,
+     "bix": 0,
+     "len": 8,
+     "mul": 1,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 255,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "7E0",
+   "rax": "7E8",
+   "svc": "22",
+   "pid": "1208",
+   "freq": 1,
+   "signals": [
+    {
+     "id": "CHEVROLET_MISFIRES_C4_CUR_7E0",
+     "name": "Fallas de encendido, cilindro 4",
+     "group": "Motor",
+     "role": "misfire:4",
+     "unit": "",
+     "conv": null,
+     "bix": 0,
+     "len": 8,
+     "mul": 1,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 255,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "7E0",
+   "rax": "7E8",
+   "svc": "22",
+   "pid": "1470",
+   "freq": 1,
+   "signals": [
+    {
+     "id": "CHEVROLET_EOP_DA11",
+     "name": "Presión del aceite del motor (lectura 2)",
+     "group": "Motor",
+     "role": "oil_press",
+     "unit": "bar",
+     "conv": "kpa_bar",
+     "bix": 0,
+     "len": 8,
+     "mul": 400,
+     "div": 100,
+     "add": 0,
+     "min": 0,
+     "max": 1020,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "7E0",
+   "rax": "7E8",
+   "svc": "22",
+   "pid": "153E",
+   "freq": 5,
+   "signals": [
+    {
+     "id": "CHEVROLET_EOT_DA11",
+     "name": "Temperatura del aceite del motor (lectura 2)",
+     "group": "Motor",
+     "role": "oil_temp",
+     "unit": "°C",
+     "conv": null,
+     "bix": 0,
+     "len": 8,
+     "mul": 1,
+     "div": 1,
+     "add": -40,
+     "min": 0,
+     "max": 215,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "7E0",
+   "rax": "7E8",
+   "svc": "22",
+   "pid": "1940",
+   "freq": 5,
+   "signals": [
+    {
+     "id": "CHEVROLET_ATF_T_VAR_1",
+     "name": "Temperatura del aceite de la caja",
+     "group": "Caja",
+     "role": "atf",
+     "unit": "°C",
+     "conv": null,
+     "bix": 0,
+     "len": 8,
+     "mul": 1,
+     "div": 1,
+     "add": -40,
+     "min": -40,
+     "max": 215,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "7E0",
+   "rax": "7E8",
+   "svc": "22",
+   "pid": "199A",
+   "freq": 0.25,
+   "signals": [
+    {
+     "id": "CHEVROLET_CURRENT_GEAR_7E0",
+     "name": "Marcha actual",
+     "group": "Caja",
+     "role": "gear",
+     "unit": "",
+     "conv": null,
+     "bix": 0,
+     "len": 8,
+     "mul": 1,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 255,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "7E0",
+   "rax": "7E8",
+   "svc": "22",
+   "pid": "4DC0",
+   "freq": 1,
+   "signals": [
+    {
+     "id": "CHEVROLET_EO_LIFE_REMAINING_7E0",
+     "name": "Vida útil restante del aceite (lectura 2)",
+     "group": "Mantención",
+     "role": "oil_life",
+     "unit": "%",
+     "conv": null,
+     "bix": 0,
+     "len": 8,
+     "mul": 100,
+     "div": 255,
+     "add": 0,
+     "min": 0,
+     "max": 100,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "7E1",
+   "rax": "7E9",
+   "svc": "22",
+   "pid": "1940",
+   "freq": 5,
+   "signals": [
+    {
+     "id": "CHEVROLET_ATF_T_VAR_3",
+     "name": "Temperatura del aceite de la caja (lectura 2)",
+     "group": "Caja",
+     "role": "atf",
+     "unit": "°C",
+     "conv": null,
+     "bix": 0,
+     "len": 8,
+     "mul": 1,
+     "div": 1,
+     "add": -40,
+     "min": -40,
+     "max": 215,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    },
+    {
+     "id": "CHEVROLET_ATF_T_V2",
+     "name": "Temperatura del aceite de la caja (lectura 3)",
+     "group": "Caja",
+     "role": "atf",
+     "unit": "°C",
+     "conv": null,
+     "bix": 0,
+     "len": 8,
+     "mul": 1,
+     "div": 1,
+     "add": -40,
+     "min": -40,
+     "max": 215,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "7E1",
+   "rax": "7E9",
+   "svc": "22",
+   "pid": "280D",
+   "freq": 5,
+   "signals": [
+    {
+     "id": "CHEVROLET_ATF_T_VAR_8",
+     "name": "Temperatura del aceite de la caja (lectura 4)",
+     "group": "Caja",
+     "role": "atf",
+     "unit": "°C",
+     "conv": null,
+     "bix": 0,
+     "len": 8,
+     "mul": 1,
+     "div": 1,
+     "add": -40,
+     "min": -40,
+     "max": 215,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "7E2",
+   "rax": "7EA",
+   "svc": "22",
+   "pid": "199A",
+   "freq": 0.25,
+   "signals": [
+    {
+     "id": "CHEVROLET_CURRENT_GEAR_VAR_2",
+     "name": "Marcha actual (lectura 2)",
+     "group": "Caja",
+     "role": "gear",
+     "unit": "",
+     "conv": null,
+     "bix": 0,
+     "len": 8,
+     "mul": 1,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 255,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "241",
+   "rax": "641",
+   "svc": "22",
+   "pid": "5005",
+   "freq": 15,
+   "signals": [
+    {
+     "id": "GMC_TP_FL",
+     "name": "Presión del neumático delantero izquierdo (lectura 3)",
+     "group": "Neumáticos",
+     "role": "tire",
+     "unit": "psi",
+     "conv": "kpa_psi",
+     "bix": 0,
+     "len": 16,
+     "mul": 1,
+     "div": 16,
+     "add": 0,
+     "min": 0,
+     "max": 4095.9375,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    },
+    {
+     "id": "GMC_TP_FL_241",
+     "name": "Presión del neumático delantero izquierdo (lectura 4)",
+     "group": "Neumáticos",
+     "role": "tire",
+     "unit": "psi",
+     "conv": "kpa_psi",
+     "bix": 0,
+     "len": 16,
+     "mul": 1,
+     "div": 16,
+     "add": 0,
+     "min": 0,
+     "max": 4095.9375,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "241",
+   "rax": "641",
+   "svc": "22",
+   "pid": "5006",
+   "freq": 15,
+   "signals": [
+    {
+     "id": "GMC_TP_FR",
+     "name": "Presión del neumático delantero derecho (lectura 3)",
+     "group": "Neumáticos",
+     "role": "tire",
+     "unit": "psi",
+     "conv": "kpa_psi",
+     "bix": 0,
+     "len": 16,
+     "mul": 1,
+     "div": 16,
+     "add": 0,
+     "min": 0,
+     "max": 4095.9375,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    },
+    {
+     "id": "GMC_TP_FR_241",
+     "name": "Presión del neumático delantero derecho (lectura 4)",
+     "group": "Neumáticos",
+     "role": "tire",
+     "unit": "psi",
+     "conv": "kpa_psi",
+     "bix": 0,
+     "len": 16,
+     "mul": 1,
+     "div": 16,
+     "add": 0,
+     "min": 0,
+     "max": 4095.9375,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "241",
+   "rax": "641",
+   "svc": "22",
+   "pid": "5007",
+   "freq": 15,
+   "signals": [
+    {
+     "id": "GMC_TP_RR",
+     "name": "Presión del neumático trasero derecho (lectura 2)",
+     "group": "Neumáticos",
+     "role": "tire",
+     "unit": "psi",
+     "conv": "kpa_psi",
+     "bix": 0,
+     "len": 16,
+     "mul": 1,
+     "div": 16,
+     "add": 0,
+     "min": 0,
+     "max": 4095.9375,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "241",
+   "rax": "641",
+   "svc": "22",
+   "pid": "5008",
+   "freq": 15,
+   "signals": [
+    {
+     "id": "GMC_TP_RL",
+     "name": "Presión del neumático trasero izquierdo (lectura 2)",
+     "group": "Neumáticos",
+     "role": "tire",
+     "unit": "psi",
+     "conv": "kpa_psi",
+     "bix": 0,
+     "len": 16,
+     "mul": 1,
+     "div": 16,
+     "add": 0,
+     "min": 0,
+     "max": 4095.9375,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "760",
+   "rax": "768",
+   "svc": "22",
+   "pid": "4051",
+   "freq": 0.25,
+   "signals": [
+    {
+     "id": "GMC_FL_WHL_SPD",
+     "name": "Rueda delantera izquierda (lectura 2)",
+     "group": "Ruedas",
+     "role": "wheel:FL",
+     "unit": "km/h",
+     "conv": null,
+     "bix": 0,
+     "len": 8,
+     "mul": 1,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 255,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "760",
+   "rax": "768",
+   "svc": "22",
+   "pid": "4052",
+   "freq": 0.25,
+   "signals": [
+    {
+     "id": "GMC_FR_WHL_SPD",
+     "name": "Rueda delantera derecha (lectura 2)",
+     "group": "Ruedas",
+     "role": "wheel:FR",
+     "unit": "km/h",
+     "conv": null,
+     "bix": 0,
+     "len": 8,
+     "mul": 1,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 255,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "760",
+   "rax": "768",
+   "svc": "22",
+   "pid": "4053",
+   "freq": 0.25,
+   "signals": [
+    {
+     "id": "GMC_RR_WHL_SPD",
+     "name": "Rueda trasera derecha (lectura 2)",
+     "group": "Ruedas",
+     "role": "wheel:RR",
+     "unit": "km/h",
+     "conv": null,
+     "bix": 0,
+     "len": 8,
+     "mul": 1,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 255,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "760",
+   "rax": "768",
+   "svc": "22",
+   "pid": "4054",
+   "freq": 0.25,
+   "signals": [
+    {
+     "id": "GMC_RL_WHL_SPD",
+     "name": "Rueda trasera izquierda (lectura 2)",
+     "group": "Ruedas",
+     "role": "wheel:RL",
+     "unit": "km/h",
+     "conv": null,
+     "bix": 0,
+     "len": 8,
+     "mul": 1,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 255,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "7E0",
+   "rax": "7E8",
+   "svc": "22",
+   "pid": "119F",
+   "freq": 30,
+   "signals": [
+    {
+     "id": "GMC_REMAINING_OIL_LIFE",
+     "name": "Vida útil restante del aceite (lectura 3)",
+     "group": "Mantención",
+     "role": "oil_life",
+     "unit": "%",
+     "conv": null,
+     "bix": 0,
+     "len": 8,
+     "mul": 1,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 255,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "7E0",
+   "rax": "7E8",
+   "svc": "22",
+   "pid": "11EA",
+   "freq": 1,
+   "signals": [
+    {
+     "id": "GMC_MISFIRES_C5_CUR",
+     "name": "Fallas de encendido, cilindro 5 (lectura 2)",
+     "group": "Motor",
+     "role": "misfire:5",
+     "unit": "",
+     "conv": null,
+     "bix": 0,
+     "len": 8,
+     "mul": 1,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 255,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "7E0",
+   "rax": "7E8",
+   "svc": "22",
+   "pid": "11EB",
+   "freq": 1,
+   "signals": [
+    {
+     "id": "GMC_MISFIRES_C6_CUR",
+     "name": "Fallas de encendido, cilindro 6 (lectura 2)",
+     "group": "Motor",
+     "role": "misfire:6",
+     "unit": "",
+     "conv": null,
+     "bix": 0,
+     "len": 8,
+     "mul": 1,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 255,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "7E0",
+   "rax": "7E8",
+   "svc": "22",
+   "pid": "1205",
+   "freq": 1,
+   "signals": [
+    {
+     "id": "GMC_MISFIRES_C2_CUR",
+     "name": "Fallas de encendido, cilindro 2 (lectura 2)",
+     "group": "Motor",
+     "role": "misfire:2",
+     "unit": "",
+     "conv": null,
+     "bix": 0,
+     "len": 8,
+     "mul": 1,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 255,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "7E0",
+   "rax": "7E8",
+   "svc": "22",
+   "pid": "1206",
+   "freq": 1,
+   "signals": [
+    {
+     "id": "GMC_MISFIRES_C1_CUR",
+     "name": "Fallas de encendido, cilindro 1 (lectura 2)",
+     "group": "Motor",
+     "role": "misfire:1",
+     "unit": "",
+     "conv": null,
+     "bix": 0,
+     "len": 8,
+     "mul": 1,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 255,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "7E0",
+   "rax": "7E8",
+   "svc": "22",
+   "pid": "1207",
+   "freq": 1,
+   "signals": [
+    {
+     "id": "GMC_MISFIRES_C3_CUR",
+     "name": "Fallas de encendido, cilindro 3 (lectura 2)",
+     "group": "Motor",
+     "role": "misfire:3",
+     "unit": "",
+     "conv": null,
+     "bix": 0,
+     "len": 8,
+     "mul": 1,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 255,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "7E0",
+   "rax": "7E8",
+   "svc": "22",
+   "pid": "1208",
+   "freq": 1,
+   "signals": [
+    {
+     "id": "GMC_MISFIRES_C4_CUR",
+     "name": "Fallas de encendido, cilindro 4 (lectura 2)",
+     "group": "Motor",
+     "role": "misfire:4",
+     "unit": "",
+     "conv": null,
+     "bix": 0,
+     "len": 8,
+     "mul": 1,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 255,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  }
+ ]
+}

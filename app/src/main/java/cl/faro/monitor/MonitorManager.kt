@@ -832,7 +832,8 @@ object MonitorManager {
         val values = elm.readBrand(bp.odometerCommands(), probe = true).values.fold(emptyMap<String, Double>()) { a, m -> a + m }
         val found = cl.faro.brand.BrandRules.odometers(values, bp.signals)
         val best = found.firstOrNull { it.first == "el tablero" } ?: found.firstOrNull() ?: return null
-        return cl.faro.obd.OdometerReading(best.second, "${best.first.replaceFirstChar { it.uppercase() }} (${bp.name})")
+        val km = best.second.firstOrNull() ?: return null
+        return cl.faro.obd.OdometerReading(km, "${best.first.replaceFirstChar { it.uppercase() }} (${bp.name})")
     }
 
     private fun mergeBrand(

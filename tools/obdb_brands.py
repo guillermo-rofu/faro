@@ -131,6 +131,162 @@ SUZUKI = {
 
 BRANDS = {"mitsubishi": ("Mitsubishi", MITSUBISHI), "suzuki": ("Suzuki", SUZUKI)}
 
+# ---------------------------------------------------------------------------------------------------------------
+# Marcas con selección AUTOMÁTICA: el generador reconoce por nombre y unidad solo los datos que sirven a las reglas
+# de Faro (kilometraje, ruedas, caja, neumáticos, borrado de códigos…) y les pone nombre en español.
+# clave -> (nombre visible, repos de OBDb que se juntan, marcas, prefijos de VIN, regla de respuesta por defecto)
+AUTO = {
+    "toyota": ("Toyota", ["Toyota", "Lexus"], ["TOYOTA", "LEXUS"], ["JT", "MR0", "MR1", "MR2", "8AJ", "9BR", "AHT", "SB1", "VNK", "2T", "4T", "5T", "NMT"], "plus8"),
+    "hyundai": ("Hyundai / Kia", ["Hyundai", "Kia", "Genesis"], ["HYUNDAI", "KIA", "GENESIS"], ["KMH", "KM8", "KMF", "KNA", "KNC", "KND", "KNE", "KNM", "MAL", "MZB", "TMA", "NLH", "5NP", "5NM", "5XY", "U5Y", "9BH"], "plus8"),
+    "chevrolet": ("Chevrolet", ["Chevrolet", "GMC"], ["CHEVROLET", "GMC", "CHEVY"], ["1G", "2G", "3G", "KL1", "KL7", "KLA", "9BG", "8AG", "LSG", "MA6"], "plus8"),
+    "nissan": ("Nissan", ["Nissan", "Infiniti"], ["NISSAN", "INFINITI"], ["JN", "3N", "1N", "5N", "MNT", "VSK", "94D", "SJN", "8AN"], "plus8"),
+    "vag": ("Grupo Volkswagen", ["Volkswagen", "Audi", "Skoda", "Seat", "Cupra"], ["VOLKSWAGEN", "VW", "AUDI", "SKODA", "ŠKODA", "SEAT", "CUPRA"], ["WVW", "WV1", "WV2", "WVG", "WAU", "WA1", "WUA", "TRU", "VSS", "VSE", "TMB", "TMP", "3VW", "1VW", "9BW", "8AW", "AAV"], "vag"),
+    "stellantis": ("Stellantis", ["Peugeot", "Citroen", "Fiat", "Jeep", "Chrysler", "Dodge", "Ram"], ["PEUGEOT", "CITROEN", "CITROËN", "DS ", "FIAT", "JEEP", "CHRYSLER", "DODGE", "RAM", "OPEL"], ["VF3", "VR3", "8AD", "936", "VF7", "VR7", "8BC", "935", "ZFA", "ZAC", "9BD", "988", "1C4", "1C6", "3C4", "3C6", "1J4", "2C3", "W0L", "VXK"], "plus8"),
+    "renault": ("Renault", ["Renault", "Dacia"], ["RENAULT", "DACIA"], ["VF1", "VF6", "93Y", "8A1", "9FB", "UU1", "VGA"], "plus8"),
+    "ford": ("Ford", ["Ford"], ["FORD"], ["1F", "2F", "3F", "WF0", "8AF", "9BF", "MNB", "MAJ", "6FP"], "plus8"),
+    "mazda": ("Mazda", ["Mazda"], ["MAZDA"], ["JM1", "JM3", "JM7", "JMZ", "MM0", "MM6", "MM7", "MM8", "3MZ"], "plus8"),
+    "mg": ("MG", ["MG"], ["MG", "MG MOTOR"], ["LSJ", "SDP"], "plus8"),
+    "haval": ("Haval / Great Wall", ["Haval"], ["HAVAL", "GREAT WALL", "GWM"], ["LGW", "LZG"], "plus8"),
+    "changan": ("Changan", ["Changan"], ["CHANGAN"], ["LS5", "LS4", "LDC"], "plus8"),
+    "byd": ("BYD", ["BYD"], ["BYD"], ["LGX", "LC0"], "plus8"),
+    "subaru": ("Subaru", ["Subaru"], ["SUBARU"], ["JF1", "JF2", "4S3", "4S4"], "plus8"),
+    "volvo": ("Volvo", ["Volvo"], ["VOLVO"], ["YV1", "YV4", "LYV", "7JR"], "plus8"),
+}
+
+import re
+
+ECU_ORIGIN = {
+    "engine": "el computador del motor", "transmission": "la caja", "cluster": "el tablero", "abs": "el ABS",
+    "bodyControl": "el módulo de carrocería", "gateway": "el gateway", "steering": "la dirección", "airbag": "el airbag",
+    "tpms": "el sensor de neumáticos", "hvac": "el climatizador", "allWheelDrive": "la tracción 4x4",
+}
+POS = {"front left": "FL", "front right": "FR", "rear left": "RL", "rear right": "RR", "fl": "FL", "fr": "FR", "rl": "RL", "rr": "RR"}
+POS_ES = {"FL": "delantera izquierda", "FR": "delantera derecha", "RL": "trasera izquierda", "RR": "trasera derecha"}
+TIRE_ES = {"FL": "delantero izquierdo", "FR": "delantero derecho", "RL": "trasero izquierdo", "RR": "trasero derecho"}
+BAD = re.compile(r"voltage|raw|sensor id|\bid\b|warning|threshold|target|placard|status|velocity|rate|acceleration|average|margin|"
+                 r"event|at last|since last regen|regeneration|calibration|counter reset|\?|limit|setpoint|request|deviation", re.I)
+
+
+def classify(name, unit, hdr, ecu_types):
+    """Devuelve (rol, grupo, nombre en español, conversión) o None si el dato no sirve a Faro."""
+    n = name.strip()
+    low = n.lower()
+    # Kilometraje
+    if unit == "kilometers" and re.fullmatch(r"(vehicle |total )?odometer( \(alternative\))?(, (instrument cluster|meter group \d|stability control module|ecu \w+))?", low):
+        origin = "el tablero" if ("cluster" in low or "meter group" in low) else ("el control de estabilidad" if "stability" in low else None)
+        typ = ecu_types.get(hdr) or {"7E0": "engine", "7E1": "transmission", "720": "cluster", "760": "abs"}.get(hdr, "")
+        origin = origin or ECU_ORIGIN.get(typ, "el módulo " + hdr)
+        return f"odo:{origin}", "Kilometraje", f"Kilometraje según {origin}", None
+    if BAD.search(low):
+        return None
+    if unit == "kilometers" and re.search(r"distance (traveled |travelled )?since (the )?(dtcs?|codes?|diagnostic trouble codes|fault codes?) (were )?(cleared|clear)", low):
+        return "dtc_clear_km", "Historial", "Km desde el último borrado de códigos", None
+    if unit == "kilometers" and re.search(r"battery.*disconnect", low):
+        return "bat_disc_km", "Historial", "Km desde que se desconectó la batería", None
+    if unit == "kilometers" and re.search(r"(distance|km) (to|until) (the )?(next )?(oil change|service|inspection)|oil change interval remaining", low):
+        return "service_km", "Mantención", "Km para la próxima mantención", None
+    if unit == "percent" and re.fullmatch(r"(remaining |engine )?oil life( remaining)?", low):
+        return "oil_life", "Mantención", "Vida útil restante del aceite", None
+    # Ruedas
+    m = re.fullmatch(r"(front left|front right|rear left|rear right|fl|fr|rl|rr) wheel speed(, high resolution)?", low)
+    if m and unit == "kilometersPerHour":
+        w = POS[m.group(1)]
+        return f"wheel:{w}", "Ruedas", f"Rueda {POS_ES[w]}", None
+    if unit == "degrees" and re.fullmatch(r"steering (wheel )?angle( value)?(, v\d)?", low):
+        return "steer", "Ruedas", "Ángulo del volante", None
+    # Neumáticos
+    m = re.fullmatch(r"(front left|front right|rear left|rear right) (tire|tyre) pressure(, altitude compensated)?|(tire|tyre) pressure,? (front left|front right|rear left|rear right)", low)
+    if m and unit in ("psi", "bars", "kilopascal"):
+        w = POS[next(k for k in ("front left", "front right", "rear left", "rear right") if k in low)]
+        conv = {"bars": "bar_psi", "kilopascal": "kpa_psi"}.get(unit)
+        return "tire", "Neumáticos", f"Presión del neumático {TIRE_ES[w]}", conv
+    # Caja
+    if unit == "celsius" and re.search(r"^(transmission|gearbox|cvt|atf|automatic transmission|continuously variable transmission)( fluid| oil)? (fluid )?temp", low) \
+            or (unit == "celsius" and re.fullmatch(r"(transmission|gearbox) (oil|fluid) temperature.*", low)):
+        return "atf", "Caja", "Temperatura del aceite de la caja", None
+    if re.search(r"atf deterioration date|cvt (fluid|oil) deterioration", low):
+        return "cvt_oil", "Caja", "Desgaste del aceite de la caja CVT", None
+    if re.search(r"thermal degradation estimate", low):
+        return "atf_wear", "Caja", "Desgaste térmico estimado del aceite de la caja", None
+    if re.fullmatch(r"(current|actual|selected) gear( position)?", low) and unit in ("scalar", "unknown"):
+        return None if "selected" in low else ("gear", "Caja", "Marcha actual", None)
+    # Motor
+    m = re.fullmatch(r"(?:misfires?(?: count)?(?:, current)?,? cylinder #?(\d+)|cylinder #?(\d+) misfire (?:count|counter))", low)
+    if m and unit in ("scalar", "unknown", "count"):
+        c = m.group(1) or m.group(2)
+        return f"misfire:{c}", "Motor", f"Fallas de encendido, cilindro {c}", None
+    if unit == "celsius" and re.fullmatch(r"engine oil temperature(, estimated)?", low):
+        return "oil_temp", "Motor", "Temperatura del aceite del motor", None
+    if re.fullmatch(r"engine oil pressure( \d)?", low) and unit in ("kilopascal", "bars", "psi"):
+        conv = {"psi": "psi_bar", "kilopascal": "kpa_bar"}.get(unit)
+        return "oil_press", "Motor", "Presión del aceite del motor", conv
+    if unit == "percent" and re.search(r"(diesel )?particulate filter soot (level|load)( percentage)?$|dpf soot (level|load)", low):
+        return "dpf_charge", "Escape", "Carga del filtro de partículas", None
+    # Batería de alto voltaje (híbridos y eléctricos)
+    if unit == "percent" and re.fullmatch(r"(hv |high voltage )?(battery )?state of health", low) and "sensor" not in low:
+        return "soh", "Batería", "Salud de la batería de alto voltaje" if ("hv" in low or "high voltage" in low) else "Salud de la batería", None
+    return None
+
+
+# Cuántas lecturas alternativas de un mismo rol se guardan como máximo (las demás solo alargarían la exploración)
+ROLE_CAP = {"odo": 8, "tire": 12, "atf": 4, "steer": 2, "oil_temp": 2, "oil_press": 2, "gear": 2, "soh": 2}
+
+
+def build_auto(root, key, name, repos, rule):
+    seen, out, counts, labels = set(), [], {}, {}
+    for repo in repos:
+        path = os.path.join(root, repo, "signalsets", "v3", "default.json")
+        if not os.path.exists(path):
+            continue
+        d = json.load(open(path))
+        ecu_types = {e["hdr"]: e.get("type", "") for e in d.get("ecu", [])}
+        for c in d["commands"]:
+            hdr = c["hdr"]
+            # solo lectura y en el modo normal: sin sesiones especiales, sin direccionamiento extendido, solo CAN de 11 bits
+            if len(hdr) != 3 or hdr == "7DF" or any(k in c for k in ("eax", "din", "tst", "proto", "init", "baud")):
+                continue
+            (svc, pid), = c["cmd"].items()
+            if svc not in ("21", "22"):
+                continue
+            rax = c.get("rax")
+            if rax is not None and len(rax) != 3:
+                continue
+            if rax is None and rule == "vag":
+                h = int(hdr, 16)
+                rax = "%03X" % (h + 8 if 0x7E0 <= h <= 0x7E7 else h + 0x6A)
+            sigs = []
+            for s in c["signals"]:
+                f = s["fmt"]
+                if "map" in f:
+                    continue
+                cl = classify(s["name"], f.get("unit", ""), hdr, ecu_types)
+                if not cl:
+                    continue
+                role, group, es, conv = cl
+                # un kilometraje que vuelve a cero antes del millón (p.ej. 16 bits × 2 = 131.070 km) daría falsas alarmas
+                if role.startswith("odo:") and f.get("max", 0) < 999_999:
+                    continue
+                base = role.split(":")[0] if not role.startswith("odo:") else "odo"
+                cap = ROLE_CAP.get(base, 3)
+                k = role if base != "odo" else "odo"
+                if counts.get(k, 0) >= cap or (hdr, svc + pid, s["id"]) in seen:
+                    continue
+                seen.add((hdr, svc + pid, s["id"]))
+                counts[k] = counts.get(k, 0) + 1
+                n = labels.get(es, 0) + 1
+                labels[es] = n
+                label = es if n == 1 else f"{es} (lectura {n})"
+                unit = {"psi_bar": "bar", "kpa_bar": "bar", "bar_psi": "psi", "kpa_psi": "psi"}.get(conv, UNITS.get(f.get("unit", ""), ""))
+                sigs.append({
+                    "id": s["id"], "name": label, "group": group, "role": role, "unit": unit, "conv": conv,
+                    "bix": f.get("bix", 0), "len": f["len"], "mul": f.get("mul", 1), "div": f.get("div", 1),
+                    "add": f.get("add", 0), "min": f.get("min", 0), "max": f.get("max", 0), "sign": f.get("sign", False),
+                    "blsb": f.get("blsb", False), "nullmin": f.get("nullmin"), "nullmax": f.get("nullmax"),
+                })
+            if sigs:
+                out.append({"hdr": hdr, "rax": rax, "svc": svc, "pid": pid, "freq": c.get("freq", 1), "signals": sigs})
+    return out
+
 UNITS = {
     "celsius": "°C", "kilometers": "km", "kilometersPerHour": "km/h", "rpm": "rpm", "percent": "%",
     "volts": "V", "kilopascal": "kPa", "psi": "psi", "bars": "bar", "degrees": "°", "milliseconds": "ms",
@@ -178,11 +334,31 @@ def build(src, name, pick):
 
 def main(root):
     dst_dir = os.path.join(os.path.dirname(__file__), "..", "app", "src", "main", "resources", "obdb")
+    index = []
     for key, (name, pick) in BRANDS.items():
         doc = build(os.path.join(root, name), name, pick)
         with open(os.path.join(dst_dir, f"{key}.json"), "w") as fh:
             json.dump(doc, fh, ensure_ascii=False, indent=1)
         print(f"{name}: {len(doc['commands'])} comandos, {sum(len(c['signals']) for c in doc['commands'])} datos")
+    for key, (name, repos, makes, wmi, rule) in AUTO.items():
+        cmds = build_auto(root, key, name, repos, rule)
+        if not cmds:
+            print(f"{name}: sin datos útiles, se omite")
+            continue
+        roles = sorted({s["role"].split(":")[0] for c in cmds for s in c["signals"]})
+        doc = {
+            "brand": name,
+            "source": "OBDb · " + ", ".join(f"https://github.com/OBDb/{r}" for r in repos),
+            "license": "CC BY-SA 4.0 · https://creativecommons.org/licenses/by-sa/4.0/",
+            "notice": "Selección automática y traducción al español de los datos de OBDb para Faro. Obra derivada bajo la misma licencia (CC BY-SA 4.0).",
+            "commands": cmds,
+        }
+        with open(os.path.join(dst_dir, f"{key}.json"), "w") as fh:
+            json.dump(doc, fh, ensure_ascii=False, indent=1)
+        index.append({"key": key, "name": name, "makes": makes, "wmi": wmi})
+        print(f"{name}: {len(cmds)} comandos, {sum(len(c['signals']) for c in cmds)} datos · {', '.join(roles)}")
+    with open(os.path.join(dst_dir, "index.json"), "w") as fh:
+        json.dump({"brands": index}, fh, ensure_ascii=False, indent=1)
 
 
 if __name__ == "__main__":

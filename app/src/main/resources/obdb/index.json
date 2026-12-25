@@ -1,0 +1,292 @@
+{
+ "brands": [
+  {
+   "key": "toyota",
+   "name": "Toyota",
+   "makes": [
+    "TOYOTA",
+    "LEXUS"
+   ],
+   "wmi": [
+    "JT",
+    "MR0",
+    "MR1",
+    "MR2",
+    "8AJ",
+    "9BR",
+    "AHT",
+    "SB1",
+    "VNK",
+    "2T",
+    "4T",
+    "5T",
+    "NMT"
+   ]
+  },
+  {
+   "key": "hyundai",
+   "name": "Hyundai / Kia",
+   "makes": [
+    "HYUNDAI",
+    "KIA",
+    "GENESIS"
+   ],
+   "wmi": [
+    "KMH",
+    "KM8",
+    "KMF",
+    "KNA",
+    "KNC",
+    "KND",
+    "KNE",
+    "KNM",
+    "MAL",
+    "MZB",
+    "TMA",
+    "NLH",
+    "5NP",
+    "5NM",
+    "5XY",
+    "U5Y",
+    "9BH"
+   ]
+  },
+  {
+   "key": "chevrolet",
+   "name": "Chevrolet",
+   "makes": [
+    "CHEVROLET",
+    "GMC",
+    "CHEVY"
+   ],
+   "wmi": [
+    "1G",
+    "2G",
+    "3G",
+    "KL1",
+    "KL7",
+    "KLA",
+    "9BG",
+    "8AG",
+    "LSG",
+    "MA6"
+   ]
+  },
+  {
+   "key": "nissan",
+   "name": "Nissan",
+   "makes": [
+    "NISSAN",
+    "INFINITI"
+   ],
+   "wmi": [
+    "JN",
+    "3N",
+    "1N",
+    "5N",
+    "MNT",
+    "VSK",
+    "94D",
+    "SJN",
+    "8AN"
+   ]
+  },
+  {
+   "key": "vag",
+   "name": "Grupo Volkswagen",
+   "makes": [
+    "VOLKSWAGEN",
+    "VW",
+    "AUDI",
+    "SKODA",
+    "ŠKODA",
+    "SEAT",
+    "CUPRA"
+   ],
+   "wmi": [
+    "WVW",
+    "WV1",
+    "WV2",
+    "WVG",
+    "WAU",
+    "WA1",
+    "WUA",
+    "TRU",
+    "VSS",
+    "VSE",
+    "TMB",
+    "TMP",
+    "3VW",
+    "1VW",
+    "9BW",
+    "8AW",
+    "AAV"
+   ]
+  },
+  {
+   "key": "stellantis",
+   "name": "Stellantis",
+   "makes": [
+    "PEUGEOT",
+    "CITROEN",
+    "CITROËN",
+    "DS ",
+    "FIAT",
+    "JEEP",
+    "CHRYSLER",
+    "DODGE",
+    "RAM",
+    "OPEL"
+   ],
+   "wmi": [
+    "VF3",
+    "VR3",
+    "8AD",
+    "936",
+    "VF7",
+    "VR7",
+    "8BC",
+    "935",
+    "ZFA",
+    "ZAC",
+    "9BD",
+    "988",
+    "1C4",
+    "1C6",
+    "3C4",
+    "3C6",
+    "1J4",
+    "2C3",
+    "W0L",
+    "VXK"
+   ]
+  },
+  {
+   "key": "renault",
+   "name": "Renault",
+   "makes": [
+    "RENAULT",
+    "DACIA"
+   ],
+   "wmi": [
+    "VF1",
+    "VF6",
+    "93Y",
+    "8A1",
+    "9FB",
+    "UU1",
+    "VGA"
+   ]
+  },
+  {
+   "key": "ford",
+   "name": "Ford",
+   "makes": [
+    "FORD"
+   ],
+   "wmi": [
+    "1F",
+    "2F",
+    "3F",
+    "WF0",
+    "8AF",
+    "9BF",
+    "MNB",
+    "MAJ",
+    "6FP"
+   ]
+  },
+  {
+   "key": "mazda",
+   "name": "Mazda",
+   "makes": [
+    "MAZDA"
+   ],
+   "wmi": [
+    "JM1",
+    "JM3",
+    "JM7",
+    "JMZ",
+    "MM0",
+    "MM6",
+    "MM7",
+    "MM8",
+    "3MZ"
+   ]
+  },
+  {
+   "key": "mg",
+   "name": "MG",
+   "makes": [
+    "MG",
+    "MG MOTOR"
+   ],
+   "wmi": [
+    "LSJ",
+    "SDP"
+   ]
+  },
+  {
+   "key": "haval",
+   "name": "Haval / Great Wall",
+   "makes": [
+    "HAVAL",
+    "GREAT WALL",
+    "GWM"
+   ],
+   "wmi": [
+    "LGW",
+    "LZG"
+   ]
+  },
+  {
+   "key": "changan",
+   "name": "Changan",
+   "makes": [
+    "CHANGAN"
+   ],
+   "wmi": [
+    "LS5",
+    "LS4",
+    "LDC"
+   ]
+  },
+  {
+   "key": "byd",
+   "name": "BYD",
+   "makes": [
+    "BYD"
+   ],
+   "wmi": [
+    "LGX",
+    "LC0"
+   ]
+  },
+  {
+   "key": "subaru",
+   "name": "Subaru",
+   "makes": [
+    "SUBARU"
+   ],
+   "wmi": [
+    "JF1",
+    "JF2",
+    "4S3",
+    "4S4"
+   ]
+  },
+  {
+   "key": "volvo",
+   "name": "Volvo",
+   "makes": [
+    "VOLVO"
+   ],
+   "wmi": [
+    "YV1",
+    "YV4",
+    "LYV",
+    "7JR"
+   ]
+  }
+ ]
+}

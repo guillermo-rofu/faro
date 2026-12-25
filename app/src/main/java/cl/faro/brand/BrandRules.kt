@@ -35,13 +35,19 @@ object BrandRules {
     private fun byRole(values: Map<String, Double>, sigs: Map<String, BrandSignal>, role: String) =
         values.mapNotNull { (id, v) -> sigs[id]?.takeIf { it.role == role }?.let { it to v } }
 
-    /** Kilometrajes que entrega el auto, uno por origen (más el del motor por OBD estándar si existe). */
-    fun odometers(values: Map<String, Double>, sigs: Map<String, BrandSignal>, obdKm: Int? = null): List<Pair<String, Int>> {
+    /**
+     * Kilometrajes que entrega el auto agrupados por origen (un computador puede dar varias lecturas),
+     * más el del motor por OBD estándar si existe.
+     */
+    fun odometers(values: Map<String, Double>, sigs: Map<String, BrandSignal>, obdKm: Int? = null): List<Pair<String, List<Int>>> {
         val brand = values.mapNotNull { (id, v) ->
-            val r = sigs[id]?.role ?: return@mapNotNull null
-            if (!r.startsWith("odo:") || v !in 1.0..2_000_000.0) null else r.removePrefix("odo:") to v.toInt()
-        }.distinctBy { it.first }
-        return brand + listOfNotNull(obdKm?.takeIf { it > 0 }?.let { "el computador del motor" to it })
+            val sg = sigs[id] ?: return@mapNotNull null
+            val r = sg.role ?: return@mapNotNull null
+            // un contador que vuelve a cero antes del millón no sirve para comparar kilometrajes
+            if (!r.startsWith("odo:") || sg.max < 999_999 || v !in 1.0..2_000_000.0) null else r.removePrefix("odo:") to v.toInt()
+        }
+        val all = brand + listOfNotNull(obdKm?.takeIf { it > 0 }?.let { "el computador del motor" to it })
+        return all.groupBy({ it.first }, { it.second }).toList()
     }
 
     /** Lectura actual de las 4 ruedas (km/h), en orden FL, FR, RL, RR. */
@@ -62,19 +68,16 @@ object BrandRules {
     ): List<BrandFinding> {
         val out = mutableListOf<BrandFinding>()
 
-        // 1) Kilometrajes que no coinciden entre computadores: señal clásica de tablero cambiado o adulterado
-        val odo = odometers(values, sigs, obdKm)
-        if (odo.size >= 2) {
-            val hi = odo.maxBy { it.second }
-            val lo = odo.minBy { it.second }
-            val gap = hi.second - lo.second
-            if (gap > maxOf(1_000, (hi.second * 0.02).toInt())) {
-                out += BrandFinding(
-                    "odo_mismatch", BrandLevel.CRIT, "Los kilometrajes del auto no coinciden",
-                    "Según ${lo.first}: ${km(lo.second)}; según ${hi.first}: ${km(hi.second)} (diferencia de ${km(gap)}). " +
-                        "Puede ser un tablero cambiado o un kilometraje adulterado: pide el historial de mantenciones.",
-                )
-            }
+        // 1) Kilometrajes que no coinciden entre computadores: señal clásica de tablero cambiado o adulterado.
+        //    Es una alerta grave, así que solo salta si NINGUNA lectura de un computador calza con las del otro.
+        odoMismatch(odometers(values, sigs, obdKm))?.let { (a, b) ->
+            val gap = kotlin.math.abs(a.second - b.second)
+            val (lo, hi) = if (a.second <= b.second) a to b else b to a
+            out += BrandFinding(
+                "odo_mismatch", BrandLevel.CRIT, "Los kilometrajes del auto no coinciden",
+                "Según ${lo.first}: ${km(lo.second)}; según ${hi.first}: ${km(hi.second)} (diferencia de ${km(gap)}). " +
+                    "Puede ser un tablero cambiado o un kilometraje adulterado: pide el historial de mantenciones.",
+            )
         }
 
         // 2) Códigos borrados o batería desconectada hace muy poco: típico antes de vender para esconder fallas
@@ -150,7 +153,29 @@ object BrandRules {
             )
         }
 
-        // 9) Mantención cerca
+        // 9) Aceite del motor: vida útil baja o muy caliente
+        byRole(values, sigs, "oil_life").map { it.second }.firstOrNull { it in 0.0..100.0 }?.let { l ->
+            if (l <= 10) out += BrandFinding(
+                "oil_life", BrandLevel.INFO, "Toca cambiar el aceite (${l.toInt()}% de vida útil)",
+                "El auto calcula que al aceite le queda poca vida útil. Programa el cambio pronto.",
+            )
+        }
+        byRole(values, sigs, "oil_temp").map { it.second }.filter { it in -30.0..170.0 }.maxOrNull()?.let { t ->
+            if (t >= 135) out += BrandFinding(
+                "oil_hot", BrandLevel.WARN, "El aceite del motor está muy caliente (${t.toInt()} °C)",
+                "Lo normal es 90–120 °C. Baja la exigencia y revisa nivel de aceite y refrigeración.",
+            )
+        }
+
+        // 10) Batería de alto voltaje degradada (híbridos y eléctricos)
+        byRole(values, sigs, "soh").filter { (sg, v) -> v in 1.0..100.0 && "alto voltaje" in sg.name }.minByOrNull { it.second }?.let { (_, v) ->
+            if (v < 75) out += BrandFinding(
+                "hv_soh", if (v < 65) BrandLevel.CRIT else BrandLevel.WARN, "La batería de alto voltaje está degradada (${v.toInt()}%)",
+                "Le queda ${v.toInt()}% de su capacidad original. Menos autonomía eléctrica; si estás comprando, considéralo en el precio.",
+            )
+        }
+
+        // 11) Mantención cerca
         byRole(values, sigs, "service_km").map { it.second }.firstOrNull { it in 0.0..30_000.0 }?.let { d ->
             if (d <= 500) out += BrandFinding(
                 "service_due", BrandLevel.INFO, "Toca la mantención",
@@ -158,6 +183,26 @@ object BrandRules {
             )
         }
         return out
+    }
+
+    /**
+     * Dos computadores cuyos kilometrajes no calzan de ninguna forma (tolerancia: 1.000 km o 2%).
+     * Devuelve la pareja más alejada, usando para cada una la lectura más cercana a la otra.
+     */
+    fun odoMismatch(origins: List<Pair<String, List<Int>>>): Pair<Pair<String, Int>, Pair<String, Int>>? {
+        var worst: Pair<Pair<String, Int>, Pair<String, Int>>? = null
+        var worstGap = 0
+        for (i in origins.indices) for (j in i + 1 until origins.size) {
+            val (na, va) = origins[i]
+            val (nb, vb) = origins[j]
+            val best = va.flatMap { a -> vb.map { b -> Triple(a, b, kotlin.math.abs(a - b)) } }.minByOrNull { it.third } ?: continue
+            val tol = maxOf(1_000, (maxOf(best.first, best.second) * 0.02).toInt())
+            if (best.third > tol && best.third > worstGap) {
+                worstGap = best.third
+                worst = (na to best.first) to (nb to best.second)
+            }
+        }
+        return worst
     }
 
     /**

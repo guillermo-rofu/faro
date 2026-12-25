@@ -1,0 +1,738 @@
+{
+ "brand": "Nissan",
+ "source": "OBDb · https://github.com/OBDb/Nissan, https://github.com/OBDb/Infiniti",
+ "license": "CC BY-SA 4.0 · https://creativecommons.org/licenses/by-sa/4.0/",
+ "notice": "Selección automática y traducción al español de los datos de OBDb para Faro. Obra derivada bajo la misma licencia (CC BY-SA 4.0).",
+ "commands": [
+  {
+   "hdr": "723",
+   "rax": "735",
+   "svc": "22",
+   "pid": "0110",
+   "freq": 0.1,
+   "signals": [
+    {
+     "id": "NISSAN_STEER_ANGLE",
+     "name": "Ángulo del volante",
+     "group": "Ruedas",
+     "role": "steer",
+     "unit": "°",
+     "conv": null,
+     "bix": 0,
+     "len": 16,
+     "mul": 1,
+     "div": 10,
+     "add": 0,
+     "min": -3276.8,
+     "max": 3276.7,
+     "sign": true,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "740",
+   "rax": "760",
+   "svc": "22",
+   "pid": "1102",
+   "freq": 0.25,
+   "signals": [
+    {
+     "id": "NISSAN_ABS_FL_VSS",
+     "name": "Rueda delantera izquierda",
+     "group": "Ruedas",
+     "role": "wheel:FL",
+     "unit": "km/h",
+     "conv": null,
+     "bix": 0,
+     "len": 8,
+     "mul": 1,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 255,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "740",
+   "rax": "760",
+   "svc": "22",
+   "pid": "1103",
+   "freq": 0.25,
+   "signals": [
+    {
+     "id": "NISSAN_ABS_FR_VSS",
+     "name": "Rueda delantera derecha",
+     "group": "Ruedas",
+     "role": "wheel:FR",
+     "unit": "km/h",
+     "conv": null,
+     "bix": 0,
+     "len": 8,
+     "mul": 1,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 255,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "740",
+   "rax": "760",
+   "svc": "22",
+   "pid": "1104",
+   "freq": 0.25,
+   "signals": [
+    {
+     "id": "NISSAN_ABS_RL_VSS",
+     "name": "Rueda trasera izquierda",
+     "group": "Ruedas",
+     "role": "wheel:RL",
+     "unit": "km/h",
+     "conv": null,
+     "bix": 0,
+     "len": 8,
+     "mul": 1,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 255,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "740",
+   "rax": "760",
+   "svc": "22",
+   "pid": "1105",
+   "freq": 0.25,
+   "signals": [
+    {
+     "id": "NISSAN_ABS_RR_VSS",
+     "name": "Rueda trasera derecha",
+     "group": "Ruedas",
+     "role": "wheel:RR",
+     "unit": "km/h",
+     "conv": null,
+     "bix": 0,
+     "len": 8,
+     "mul": 1,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 255,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "743",
+   "rax": "763",
+   "svc": "21",
+   "pid": "01",
+   "freq": 30,
+   "signals": [
+    {
+     "id": "NISSAN_ODO_METER",
+     "name": "Kilometraje según el tablero",
+     "group": "Kilometraje",
+     "role": "odo:el tablero",
+     "unit": "km",
+     "conv": null,
+     "bix": 56,
+     "len": 24,
+     "mul": 1,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 16777215,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "743",
+   "rax": "763",
+   "svc": "22",
+   "pid": "0E01",
+   "freq": 30,
+   "signals": [
+    {
+     "id": "NISSAN_ODO_V2",
+     "name": "Kilometraje según el tablero (lectura 2)",
+     "group": "Kilometraje",
+     "role": "odo:el tablero",
+     "unit": "km",
+     "conv": null,
+     "bix": 0,
+     "len": 24,
+     "mul": 1,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 16777215,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "743",
+   "rax": "763",
+   "svc": "22",
+   "pid": "0E25",
+   "freq": 15,
+   "signals": [
+    {
+     "id": "NISSAN_TP_FR",
+     "name": "Presión del neumático delantero derecho",
+     "group": "Neumáticos",
+     "role": "tire",
+     "unit": "psi",
+     "conv": "kpa_psi",
+     "bix": 0,
+     "len": 8,
+     "mul": 1.7236894,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 439.5,
+     "sign": false,
+     "blsb": false,
+     "nullmin": 0,
+     "nullmax": null
+    },
+    {
+     "id": "NISSAN_TP_FR_743",
+     "name": "Presión del neumático delantero derecho (lectura 2)",
+     "group": "Neumáticos",
+     "role": "tire",
+     "unit": "psi",
+     "conv": null,
+     "bix": 0,
+     "len": 8,
+     "mul": 1,
+     "div": 4,
+     "add": 0,
+     "min": 0,
+     "max": 63.75,
+     "sign": false,
+     "blsb": false,
+     "nullmin": 0,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "743",
+   "rax": "763",
+   "svc": "22",
+   "pid": "0E26",
+   "freq": 15,
+   "signals": [
+    {
+     "id": "NISSAN_TP_FL",
+     "name": "Presión del neumático delantero izquierdo",
+     "group": "Neumáticos",
+     "role": "tire",
+     "unit": "psi",
+     "conv": "kpa_psi",
+     "bix": 0,
+     "len": 8,
+     "mul": 1.7236894,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 439.5,
+     "sign": false,
+     "blsb": false,
+     "nullmin": 0,
+     "nullmax": null
+    },
+    {
+     "id": "NISSAN_TP_FL_743",
+     "name": "Presión del neumático delantero izquierdo (lectura 2)",
+     "group": "Neumáticos",
+     "role": "tire",
+     "unit": "psi",
+     "conv": null,
+     "bix": 0,
+     "len": 8,
+     "mul": 1,
+     "div": 4,
+     "add": 0,
+     "min": 0,
+     "max": 63.75,
+     "sign": false,
+     "blsb": false,
+     "nullmin": 0,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "743",
+   "rax": "763",
+   "svc": "22",
+   "pid": "0E27",
+   "freq": 15,
+   "signals": [
+    {
+     "id": "NISSAN_TP_RR",
+     "name": "Presión del neumático trasero derecho",
+     "group": "Neumáticos",
+     "role": "tire",
+     "unit": "psi",
+     "conv": "kpa_psi",
+     "bix": 0,
+     "len": 8,
+     "mul": 1.7236894,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 439.5,
+     "sign": false,
+     "blsb": false,
+     "nullmin": 0,
+     "nullmax": null
+    },
+    {
+     "id": "NISSAN_TP_RR_743",
+     "name": "Presión del neumático trasero derecho (lectura 2)",
+     "group": "Neumáticos",
+     "role": "tire",
+     "unit": "psi",
+     "conv": null,
+     "bix": 0,
+     "len": 8,
+     "mul": 1,
+     "div": 4,
+     "add": 0,
+     "min": 0,
+     "max": 63.75,
+     "sign": false,
+     "blsb": false,
+     "nullmin": 0,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "743",
+   "rax": "763",
+   "svc": "22",
+   "pid": "0E28",
+   "freq": 15,
+   "signals": [
+    {
+     "id": "NISSAN_TP_RL",
+     "name": "Presión del neumático trasero izquierdo",
+     "group": "Neumáticos",
+     "role": "tire",
+     "unit": "psi",
+     "conv": "kpa_psi",
+     "bix": 0,
+     "len": 8,
+     "mul": 1.7236894,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 439.5,
+     "sign": false,
+     "blsb": false,
+     "nullmin": 0,
+     "nullmax": null
+    },
+    {
+     "id": "NISSAN_TP_RL_743",
+     "name": "Presión del neumático trasero izquierdo (lectura 2)",
+     "group": "Neumáticos",
+     "role": "tire",
+     "unit": "psi",
+     "conv": null,
+     "bix": 0,
+     "len": 8,
+     "mul": 1,
+     "div": 4,
+     "add": 0,
+     "min": 0,
+     "max": 63.75,
+     "sign": false,
+     "blsb": false,
+     "nullmin": 0,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "758",
+   "rax": "778",
+   "svc": "22",
+   "pid": "0201",
+   "freq": 5,
+   "signals": [
+    {
+     "id": "NISSAN_TP_FL_V2",
+     "name": "Presión del neumático delantero izquierdo (lectura 3)",
+     "group": "Neumáticos",
+     "role": "tire",
+     "unit": "psi",
+     "conv": null,
+     "bix": 0,
+     "len": 8,
+     "mul": 1,
+     "div": 4,
+     "add": 0,
+     "min": 0,
+     "max": 63.75,
+     "sign": false,
+     "blsb": false,
+     "nullmin": 0,
+     "nullmax": null
+    },
+    {
+     "id": "NISSAN_FL_TIRE_P",
+     "name": "Presión del neumático delantero izquierdo (lectura 4)",
+     "group": "Neumáticos",
+     "role": "tire",
+     "unit": "psi",
+     "conv": null,
+     "bix": 0,
+     "len": 8,
+     "mul": 1,
+     "div": 4,
+     "add": 0,
+     "min": 0,
+     "max": 63.75,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    },
+    {
+     "id": "NISSAN_TP_FL_758",
+     "name": "Presión del neumático delantero izquierdo (lectura 5)",
+     "group": "Neumáticos",
+     "role": "tire",
+     "unit": "psi",
+     "conv": null,
+     "bix": 0,
+     "len": 8,
+     "mul": 1,
+     "div": 4,
+     "add": 0,
+     "min": 0,
+     "max": 63.75,
+     "sign": false,
+     "blsb": false,
+     "nullmin": 0,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "758",
+   "rax": "778",
+   "svc": "22",
+   "pid": "0202",
+   "freq": 5,
+   "signals": [
+    {
+     "id": "NISSAN_TP_FR_V2",
+     "name": "Presión del neumático delantero derecho (lectura 3)",
+     "group": "Neumáticos",
+     "role": "tire",
+     "unit": "psi",
+     "conv": null,
+     "bix": 0,
+     "len": 8,
+     "mul": 1,
+     "div": 4,
+     "add": 0,
+     "min": 0,
+     "max": 63.75,
+     "sign": false,
+     "blsb": false,
+     "nullmin": 0,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "7E0",
+   "rax": "7E8",
+   "svc": "22",
+   "pid": "2095",
+   "freq": 5,
+   "signals": [
+    {
+     "id": "NISSAN_EOT_7E0",
+     "name": "Temperatura del aceite del motor",
+     "group": "Motor",
+     "role": "oil_temp",
+     "unit": "°C",
+     "conv": null,
+     "bix": 0,
+     "len": 8,
+     "mul": 3,
+     "div": 4,
+     "add": -48,
+     "min": -48,
+     "max": 143,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "723",
+   "rax": "735",
+   "svc": "22",
+   "pid": "0110",
+   "freq": 0.1,
+   "signals": [
+    {
+     "id": "INFINITI_STEER_ANGLE",
+     "name": "Ángulo del volante (lectura 2)",
+     "group": "Ruedas",
+     "role": "steer",
+     "unit": "°",
+     "conv": null,
+     "bix": 0,
+     "len": 16,
+     "mul": 1,
+     "div": 10,
+     "add": 0,
+     "min": -3276.8,
+     "max": 3276.7,
+     "sign": true,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "740",
+   "rax": "760",
+   "svc": "22",
+   "pid": "1102",
+   "freq": 0.25,
+   "signals": [
+    {
+     "id": "INFINITI_ABS_FL_VSS",
+     "name": "Rueda delantera izquierda (lectura 2)",
+     "group": "Ruedas",
+     "role": "wheel:FL",
+     "unit": "km/h",
+     "conv": null,
+     "bix": 0,
+     "len": 8,
+     "mul": 1,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 255,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "740",
+   "rax": "760",
+   "svc": "22",
+   "pid": "1103",
+   "freq": 0.25,
+   "signals": [
+    {
+     "id": "INFINITI_ABS_FR_VSS",
+     "name": "Rueda delantera derecha (lectura 2)",
+     "group": "Ruedas",
+     "role": "wheel:FR",
+     "unit": "km/h",
+     "conv": null,
+     "bix": 0,
+     "len": 8,
+     "mul": 1,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 255,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "740",
+   "rax": "760",
+   "svc": "22",
+   "pid": "1104",
+   "freq": 0.25,
+   "signals": [
+    {
+     "id": "INFINITI_ABS_RL_VSS",
+     "name": "Rueda trasera izquierda (lectura 2)",
+     "group": "Ruedas",
+     "role": "wheel:RL",
+     "unit": "km/h",
+     "conv": null,
+     "bix": 0,
+     "len": 8,
+     "mul": 1,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 255,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "740",
+   "rax": "760",
+   "svc": "22",
+   "pid": "1105",
+   "freq": 0.25,
+   "signals": [
+    {
+     "id": "INFINITI_ABS_RR_VSS",
+     "name": "Rueda trasera derecha (lectura 2)",
+     "group": "Ruedas",
+     "role": "wheel:RR",
+     "unit": "km/h",
+     "conv": null,
+     "bix": 0,
+     "len": 8,
+     "mul": 1,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 255,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "743",
+   "rax": "763",
+   "svc": "21",
+   "pid": "01",
+   "freq": 30,
+   "signals": [
+    {
+     "id": "INFINITI_MTR_ODO",
+     "name": "Kilometraje según el tablero (lectura 3)",
+     "group": "Kilometraje",
+     "role": "odo:el tablero",
+     "unit": "km",
+     "conv": null,
+     "bix": 56,
+     "len": 24,
+     "mul": 1,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 16777215,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "743",
+   "rax": "763",
+   "svc": "22",
+   "pid": "0E01",
+   "freq": 1,
+   "signals": [
+    {
+     "id": "INFINITI_ODO_F16",
+     "name": "Kilometraje según el tablero (lectura 4)",
+     "group": "Kilometraje",
+     "role": "odo:el tablero",
+     "unit": "km",
+     "conv": null,
+     "bix": 0,
+     "len": 24,
+     "mul": 1,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 16777215,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "7E0",
+   "rax": "7E8",
+   "svc": "22",
+   "pid": "2095",
+   "freq": 5,
+   "signals": [
+    {
+     "id": "INFINITI_EOT",
+     "name": "Temperatura del aceite del motor (lectura 2)",
+     "group": "Motor",
+     "role": "oil_temp",
+     "unit": "°C",
+     "conv": null,
+     "bix": 0,
+     "len": 8,
+     "mul": 3,
+     "div": 4,
+     "add": -48,
+     "min": -48,
+     "max": 143,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  }
+ ]
+}

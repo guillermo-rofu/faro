@@ -1,0 +1,708 @@
+{
+ "brand": "Volvo",
+ "source": "OBDb · https://github.com/OBDb/Volvo",
+ "license": "CC BY-SA 4.0 · https://creativecommons.org/licenses/by-sa/4.0/",
+ "notice": "Selección automática y traducción al español de los datos de OBDb para Faro. Obra derivada bajo la misma licencia (CC BY-SA 4.0).",
+ "commands": [
+  {
+   "hdr": "720",
+   "rax": null,
+   "svc": "22",
+   "pid": "DD01",
+   "freq": 30,
+   "signals": [
+    {
+     "id": "VOLVO_ODO_DIM",
+     "name": "Kilometraje según el tablero",
+     "group": "Kilometraje",
+     "role": "odo:el tablero",
+     "unit": "km",
+     "conv": null,
+     "bix": 0,
+     "len": 24,
+     "mul": 1,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 16777215,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "726",
+   "rax": null,
+   "svc": "22",
+   "pid": "DD01",
+   "freq": 30,
+   "signals": [
+    {
+     "id": "VOLVO_ODO_CEM",
+     "name": "Kilometraje según el módulo 726",
+     "group": "Kilometraje",
+     "role": "odo:el módulo 726",
+     "unit": "km",
+     "conv": null,
+     "bix": 0,
+     "len": 24,
+     "mul": 1,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 16777215,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "730",
+   "rax": null,
+   "svc": "22",
+   "pid": "DD01",
+   "freq": 30,
+   "signals": [
+    {
+     "id": "VOLVO_ODO_PSCM",
+     "name": "Kilometraje según el módulo 730",
+     "group": "Kilometraje",
+     "role": "odo:el módulo 730",
+     "unit": "km",
+     "conv": null,
+     "bix": 0,
+     "len": 24,
+     "mul": 1,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 16777215,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "736",
+   "rax": null,
+   "svc": "22",
+   "pid": "DD01",
+   "freq": 30,
+   "signals": [
+    {
+     "id": "VOLVO_ODO_PAM",
+     "name": "Kilometraje según el módulo 736",
+     "group": "Kilometraje",
+     "role": "odo:el módulo 736",
+     "unit": "km",
+     "conv": null,
+     "bix": 0,
+     "len": 24,
+     "mul": 1,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 16777215,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "737",
+   "rax": null,
+   "svc": "22",
+   "pid": "DD01",
+   "freq": 30,
+   "signals": [
+    {
+     "id": "VOLVO_ODO_SRS",
+     "name": "Kilometraje según el módulo 737",
+     "group": "Kilometraje",
+     "role": "odo:el módulo 737",
+     "unit": "km",
+     "conv": null,
+     "bix": 0,
+     "len": 24,
+     "mul": 1,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 16777215,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "740",
+   "rax": null,
+   "svc": "22",
+   "pid": "DD01",
+   "freq": 30,
+   "signals": [
+    {
+     "id": "VOLVO_ODO_DDM_MS_CAN",
+     "name": "Kilometraje según el módulo 740",
+     "group": "Kilometraje",
+     "role": "odo:el módulo 740",
+     "unit": "km",
+     "conv": null,
+     "bix": 0,
+     "len": 24,
+     "mul": 1,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 16777215,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "741",
+   "rax": null,
+   "svc": "22",
+   "pid": "DD01",
+   "freq": 30,
+   "signals": [
+    {
+     "id": "VOLVO_ODO_PDM_MS_CAN",
+     "name": "Kilometraje según el módulo 741",
+     "group": "Kilometraje",
+     "role": "odo:el módulo 741",
+     "unit": "km",
+     "conv": null,
+     "bix": 0,
+     "len": 24,
+     "mul": 1,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 16777215,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "743",
+   "rax": "763",
+   "svc": "22",
+   "pid": "0203",
+   "freq": 600,
+   "signals": [
+    {
+     "id": "VOLVO_SVC_DIST",
+     "name": "Km para la próxima mantención",
+     "group": "Mantención",
+     "role": "service_km",
+     "unit": "km",
+     "conv": null,
+     "bix": 0,
+     "len": 16,
+     "mul": 1,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 65535,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "756",
+   "rax": null,
+   "svc": "22",
+   "pid": "DD01",
+   "freq": 30,
+   "signals": [
+    {
+     "id": "VOLVO_ODO_PBM",
+     "name": "Kilometraje según el módulo 756",
+     "group": "Kilometraje",
+     "role": "odo:el módulo 756",
+     "unit": "km",
+     "conv": null,
+     "bix": 0,
+     "len": 24,
+     "mul": 1,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 16777215,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "760",
+   "rax": null,
+   "svc": "22",
+   "pid": "2B06",
+   "freq": 0.25,
+   "signals": [
+    {
+     "id": "VOLVO_FL_WHL_SPD_760",
+     "name": "Rueda delantera izquierda",
+     "group": "Ruedas",
+     "role": "wheel:FL",
+     "unit": "km/h",
+     "conv": null,
+     "bix": 0,
+     "len": 8,
+     "mul": 1,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 255,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "760",
+   "rax": null,
+   "svc": "22",
+   "pid": "2B07",
+   "freq": 0.25,
+   "signals": [
+    {
+     "id": "VOLVO_FR_WHL_SPD_760",
+     "name": "Rueda delantera derecha",
+     "group": "Ruedas",
+     "role": "wheel:FR",
+     "unit": "km/h",
+     "conv": null,
+     "bix": 0,
+     "len": 8,
+     "mul": 1,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 255,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "760",
+   "rax": null,
+   "svc": "22",
+   "pid": "2B08",
+   "freq": 0.25,
+   "signals": [
+    {
+     "id": "VOLVO_RL_WHL_SPD_760",
+     "name": "Rueda trasera izquierda",
+     "group": "Ruedas",
+     "role": "wheel:RL",
+     "unit": "km/h",
+     "conv": null,
+     "bix": 0,
+     "len": 8,
+     "mul": 1,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 255,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "760",
+   "rax": null,
+   "svc": "22",
+   "pid": "2B09",
+   "freq": 0.25,
+   "signals": [
+    {
+     "id": "VOLVO_RR_WHL_SPD_760",
+     "name": "Rueda trasera derecha",
+     "group": "Ruedas",
+     "role": "wheel:RR",
+     "unit": "km/h",
+     "conv": null,
+     "bix": 0,
+     "len": 8,
+     "mul": 1,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 255,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "795",
+   "rax": null,
+   "svc": "22",
+   "pid": "2B06",
+   "freq": 0.25,
+   "signals": [
+    {
+     "id": "VOLVO_FL_WHL_SPD_795",
+     "name": "Rueda delantera izquierda (lectura 2)",
+     "group": "Ruedas",
+     "role": "wheel:FL",
+     "unit": "km/h",
+     "conv": null,
+     "bix": 0,
+     "len": 8,
+     "mul": 1,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 255,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "795",
+   "rax": null,
+   "svc": "22",
+   "pid": "2B07",
+   "freq": 0.25,
+   "signals": [
+    {
+     "id": "VOLVO_FR_WHL_SPD_795",
+     "name": "Rueda delantera derecha (lectura 2)",
+     "group": "Ruedas",
+     "role": "wheel:FR",
+     "unit": "km/h",
+     "conv": null,
+     "bix": 0,
+     "len": 8,
+     "mul": 1,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 255,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "795",
+   "rax": null,
+   "svc": "22",
+   "pid": "2B08",
+   "freq": 0.25,
+   "signals": [
+    {
+     "id": "VOLVO_RL_WHL_SPD_795",
+     "name": "Rueda trasera izquierda (lectura 2)",
+     "group": "Ruedas",
+     "role": "wheel:RL",
+     "unit": "km/h",
+     "conv": null,
+     "bix": 0,
+     "len": 8,
+     "mul": 1,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 255,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "795",
+   "rax": null,
+   "svc": "22",
+   "pid": "2B09",
+   "freq": 0.25,
+   "signals": [
+    {
+     "id": "VOLVO_RR_WHL_SPD_795",
+     "name": "Rueda trasera derecha (lectura 2)",
+     "group": "Ruedas",
+     "role": "wheel:RR",
+     "unit": "km/h",
+     "conv": null,
+     "bix": 0,
+     "len": 8,
+     "mul": 1,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 255,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "79B",
+   "rax": "7BB",
+   "svc": "21",
+   "pid": "61",
+   "freq": 60,
+   "signals": [
+    {
+     "id": "VOLVO_SOH",
+     "name": "Salud de la batería",
+     "group": "Batería",
+     "role": "soh",
+     "unit": "%",
+     "conv": null,
+     "bix": 64,
+     "len": 8,
+     "mul": 1,
+     "div": 2,
+     "add": 0,
+     "min": 0,
+     "max": 127.5,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "7E0",
+   "rax": "7E8",
+   "svc": "22",
+   "pid": "D9A1",
+   "freq": 5,
+   "signals": [
+    {
+     "id": "VOLVO_ATF_T_VAR_3",
+     "name": "Temperatura del aceite de la caja",
+     "group": "Caja",
+     "role": "atf",
+     "unit": "°C",
+     "conv": null,
+     "bix": 0,
+     "len": 8,
+     "mul": 1,
+     "div": 1,
+     "add": -60,
+     "min": -60,
+     "max": 195,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "7E0",
+   "rax": "7E8",
+   "svc": "22",
+   "pid": "D9DC",
+   "freq": 5,
+   "signals": [
+    {
+     "id": "VOLVO_EOT_V2",
+     "name": "Temperatura del aceite del motor",
+     "group": "Motor",
+     "role": "oil_temp",
+     "unit": "°C",
+     "conv": null,
+     "bix": 0,
+     "len": 16,
+     "mul": 1,
+     "div": 10,
+     "add": -273.14,
+     "min": -273,
+     "max": 6280,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "7E0",
+   "rax": "7E8",
+   "svc": "22",
+   "pid": "EF4E",
+   "freq": 1,
+   "signals": [
+    {
+     "id": "VOLVO_EOP_V2",
+     "name": "Presión del aceite del motor",
+     "group": "Motor",
+     "role": "oil_press",
+     "unit": "bar",
+     "conv": "kpa_bar",
+     "bix": 0,
+     "len": 16,
+     "mul": 1,
+     "div": 10,
+     "add": 0,
+     "min": 0,
+     "max": 6553,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "7E1",
+   "rax": "7E9",
+   "svc": "22",
+   "pid": "1E3F",
+   "freq": 5,
+   "signals": [
+    {
+     "id": "VOLVO_ATF_T_7E1",
+     "name": "Temperatura del aceite de la caja (lectura 2)",
+     "group": "Caja",
+     "role": "atf",
+     "unit": "°C",
+     "conv": null,
+     "bix": 0,
+     "len": 16,
+     "mul": 1,
+     "div": 4,
+     "add": 0,
+     "min": -8192,
+     "max": 8191,
+     "sign": true,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "7E1",
+   "rax": "7E9",
+   "svc": "22",
+   "pid": "D904",
+   "freq": 5,
+   "signals": [
+    {
+     "id": "VOLVO_ATF_T_VAR_2",
+     "name": "Temperatura del aceite de la caja (lectura 3)",
+     "group": "Caja",
+     "role": "atf",
+     "unit": "°C",
+     "conv": null,
+     "bix": 0,
+     "len": 16,
+     "mul": 1,
+     "div": 1,
+     "add": 0,
+     "min": -32768,
+     "max": 32767,
+     "sign": true,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "7E1",
+   "rax": "7E9",
+   "svc": "22",
+   "pid": "DA3B",
+   "freq": 5,
+   "signals": [
+    {
+     "id": "VOLVO_ATF_T_VAR_2_7E1",
+     "name": "Temperatura del aceite de la caja (lectura 4)",
+     "group": "Caja",
+     "role": "atf",
+     "unit": "°C",
+     "conv": null,
+     "bix": 0,
+     "len": 16,
+     "mul": 1,
+     "div": 1,
+     "add": 0,
+     "min": -32768,
+     "max": 32767,
+     "sign": true,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  },
+  {
+   "hdr": "7E5",
+   "rax": null,
+   "svc": "22",
+   "pid": "6504",
+   "freq": 1,
+   "signals": [
+    {
+     "id": "VOLVO_EQA_SERVICE_DIST",
+     "name": "Km para la próxima mantención (lectura 2)",
+     "group": "Mantención",
+     "role": "service_km",
+     "unit": "km",
+     "conv": null,
+     "bix": 0,
+     "len": 16,
+     "mul": 1,
+     "div": 1,
+     "add": 0,
+     "min": 0,
+     "max": 65535,
+     "sign": false,
+     "blsb": false,
+     "nullmin": null,
+     "nullmax": null
+    }
+   ]
+  }
+ ]
+}

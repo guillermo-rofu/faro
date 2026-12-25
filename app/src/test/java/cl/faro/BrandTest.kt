@@ -87,6 +87,7 @@ class BrandTest {
         assertEquals("Mitsubishi", BrandCatalog.forVehicle("", "MMBGUKS10FH001234")?.name)
         assertEquals("Suzuki", BrandCatalog.forVehicle("SUZUKI", null)?.name)
         assertEquals("Suzuki", BrandCatalog.forVehicle("", "JS2YB413500100000")?.name)
-        assertNull(BrandCatalog.forVehicle("TOYOTA", "JTDBR32E720123456"))
+        assertEquals("Toyota", BrandCatalog.forVehicle("TOYOTA", "JTDBR32E720123456")?.name)
+        assertNull(BrandCatalog.forVehicle("TESLA", null))
     }
 }
