@@ -173,6 +173,8 @@ data class UiState(
     val odometer: cl.faro.obd.OdometerReading? = null,
     /** Síntomas que marcó el dueño: enfocan la lectura y se cruzan con el diagnóstico. */
     val symptoms: Set<String> = emptySet(),
+    /** Datos propios de la marca (hoy Mitsubishi, desde OBDb). null = aún no se exploran o no aplica. */
+    val brand: cl.faro.brand.BrandState? = null,
     /** Lo que el dueño escribió y lo que Faro entendió (IA o palabras clave). */
     val symptomsText: String = "",
     val triage: cl.faro.diagnosis.SymptomTriage? = null,
@@ -644,7 +646,7 @@ object MonitorManager {
                 simulated = t.isSimulated, live = emptyMap(), trends = emptyMap(), analysis = null,
                 storedDtcs = emptyList(), pendingDtcs = emptyList(), monitor = null, askWhichCar = false, guided = null,
                 guidedResults = emptyMap(), expert = null, expertMessage = "",
-                odometer = null, scanSteps = ScanSteps.initial(),
+                odometer = null, scanSteps = ScanSteps.initial(), brand = null,
             )
         }
         try {
@@ -683,7 +685,9 @@ object MonitorManager {
             step("codes", StepStatus.DONE, if (nCodes == 0) "Ningún aviso guardado" else "$nCodes ${if (nCodes == 1) "aviso" else "avisos"} guardados")
             message("Buscando el kilometraje…")
             step("km", StepStatus.ACTIVE)
+            val mitsu = !t.isSimulated && elm.canScanModules && cl.faro.brand.BrandCatalog.isMitsubishi(_state.value.profile.make, vin)
             val odo = runCatching { elm.readOdometer(pids, _state.value.profile.make) }.getOrNull()
+                ?: if (mitsu) runCatching { brandOdometer(elm) }.getOrNull() else null
             _state.update { it.copy(odometer = odo) }
             step("km", if (odo != null) StepStatus.DONE else StepStatus.SKIPPED,
                 odo?.let { "${cl.faro.purchase.MileageCheck.fmt(it.km)} km · ${it.source}" } ?: "Tu auto no lo entrega; puedes anotar el del tablero")
@@ -702,6 +706,10 @@ object MonitorManager {
             var slowIdx = 0
             var readCount = 0L
             var readWindow = 0L
+            var brandFast = 0L
+            var brandSlow = 0L
+            var brandWheels = 0L
+            val wheelHistory = ArrayDeque<List<Double>>()
             while (currentCoroutineContext().isActive) {
                 // pedidos puntuales (autodiagnóstico, etc.)
                 while (true) {
@@ -753,6 +761,32 @@ object MonitorManager {
                 }
                 if (guided == null && cycle % 120 == 60) readCodes(elm)
 
+                // Datos propios de Mitsubishi: se exploran una vez por sesión y luego se leen de a poco
+                if (mitsu && guided == null && cycle >= 30) {
+                    val now = System.currentTimeMillis()
+                    val bs = _state.value.brand
+                    if (bs == null) {
+                        _state.update { it.copy(brand = cl.faro.brand.BrandState(exploring = true)) }
+                        val got = runCatching { elm.readBrand(cl.faro.brand.BrandCatalog.mitsubishi, probe = true) }.getOrDefault(emptyMap())
+                        mergeBrand(got, latest, wheelHistory, supported = got.keys.toList())
+                        brandFast = now + 15_000; brandSlow = now + 120_000; brandWheels = now + 4_000
+                    } else if (bs.supported.isNotEmpty()) {
+                        val moving = (latest[Sensor.SPEED] ?: 0.0) > 25
+                        val due = when {
+                            now >= brandSlow -> { brandSlow = now + 120_000; brandFast = now + 15_000; bs.supported }
+                            now >= brandFast -> { brandFast = now + 15_000; bs.supported.filter { it.freq <= 5 } }
+                            // las ruedas se leen más seguido cuando el auto avanza, para comparar su giro
+                            moving && now >= brandWheels -> bs.supported.filter { c -> c.signals.any { it.group == "Ruedas" } }
+                            else -> emptyList()
+                        }
+                        if (due.isNotEmpty()) {
+                            brandWheels = now + 4_000
+                            val got = runCatching { elm.readBrand(due) }.getOrDefault(emptyMap())
+                            mergeBrand(got, latest, wheelHistory)
+                        }
+                    }
+                }
+
                 val sample = Sample(System.currentTimeMillis(), latest.toMap())
                 val trends = synchronized(samples) {
                     samples.addLast(sample)
@@ -787,6 +821,41 @@ object MonitorManager {
                 }
                 uploadSession()
             }
+        }
+    }
+
+    /** Kilometraje desde el tablero, el ABS o el control de tracción (comandos propios de Mitsubishi). */
+    private suspend fun brandOdometer(elm: Elm327): cl.faro.obd.OdometerReading? {
+        val values = elm.readBrand(cl.faro.brand.BrandCatalog.odometerCommands(), probe = true).values.fold(emptyMap<String, Double>()) { a, m -> a + m }
+        val order = listOf(
+            "MITSUBISHI_ODO" to "Tablero (Mitsubishi)",
+            "MITSUBISHI_CROSS_AWC_ODO" to "Control de tracción (Mitsubishi)",
+            "MITSUBISHI_ODO_784" to "ABS (Mitsubishi)",
+        )
+        return order.firstNotNullOfOrNull { (id, src) -> values[id]?.takeIf { it in 1.0..2_000_000.0 }?.let { cl.faro.obd.OdometerReading(it.toInt(), src) } }
+    }
+
+    private fun mergeBrand(
+        got: Map<cl.faro.brand.BrandCommand, Map<String, Double>>,
+        latest: Map<Sensor, Double>,
+        wheelHistory: ArrayDeque<List<Double>>,
+        supported: List<cl.faro.brand.BrandCommand>? = null,
+    ) {
+        val fresh = got.values.fold(emptyMap<String, Double>()) { a, m -> a + m }
+        cl.faro.brand.BrandRules.wheels(fresh)?.let { w ->
+            wheelHistory.addLast(w)
+            while (wheelHistory.size > 20) wheelHistory.removeFirst()
+        }
+        _state.update { st ->
+            val prev = st.brand ?: cl.faro.brand.BrandState()
+            val values = prev.values + fresh
+            val obdKm = latest[Sensor.ODOMETER]?.toInt()
+            st.copy(
+                brand = prev.copy(
+                    supported = supported ?: prev.supported, values = values, exploring = false,
+                    findings = cl.faro.brand.BrandRules.evaluate(values, obdKm, wheelHistory.toList()),
+                ),
+            )
         }
     }
 
@@ -918,6 +987,7 @@ object MonitorManager {
         val input = AnalysisInput(snapshot, st.storedDtcs, st.pendingDtcs, st.monitor, st.profile, st.ranges, st.permanentDtcs, st.selfTests.orEmpty(), trendPoints(st.history))
         val summary = cl.faro.diagnosis.ExpertSummary.build(input, st.analysis, st.selfTests, st.guidedResults, st.protocol, st.modules,
             st.symptoms.mapNotNull { cl.faro.diagnosis.Symptoms.byId(it)?.label }, st.symptomsText)
+            .let { cl.faro.diagnosis.ExpertSummary.withBrand(it, st.brand) }
         val km = st.mileage(currentYear()).bestKm
         _state.update { it.copy(expertLoading = true, expertMessage = "") }
         scope.launch(Dispatchers.IO) {

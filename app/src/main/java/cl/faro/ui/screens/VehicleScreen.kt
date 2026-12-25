@@ -272,6 +272,14 @@ fun VehicleScreen(state: UiState) {
             }
         }
         item {
+            SectionCard(title = "Créditos") {
+                Text(
+                    cl.faro.brand.BrandCatalog.CREDIT + " Gracias a la comunidad de OBDb por documentar estos datos.",
+                    style = MaterialTheme.typography.bodySmall, color = TextMuted,
+                )
+            }
+        }
+        item {
             SectionCard(title = "Datos y privacidad") {
                 Text(
                     if (state.cloudEnabled) "Conectado a Faro Cloud: precios de mercado y proyecciones con IA."

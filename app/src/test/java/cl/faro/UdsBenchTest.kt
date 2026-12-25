@@ -32,6 +32,7 @@ class VirtualCar : ObdTransport {
         val extended: Map<Pair<String, Int>, IntArray> = emptyMap(),   // (código hex, registro) → datos
         val snapshots: Map<String, IntArray> = emptyMap(),             // código hex → registro completo
         val slow: Boolean = false,                                      // contesta "espere" antes de los códigos
+        val local: Map<String, IntArray> = emptyMap(),                  // servicio 21 (datos de fábrica): PID → datos
     )
 
     val ecus = mutableMapOf<Int, Ecu>()
@@ -60,6 +61,7 @@ class VirtualCar : ObdTransport {
 
     private fun answer(e: Ecu, r: IntArray, cmd: String): IntArray? = when {
         r[0] == 0x3E -> intArrayOf(0x7E, 0x00)
+        r[0] == 0x21 -> e.local["%02X".format(r[1])]?.let { intArrayOf(0x61, r[1]) + it } ?: intArrayOf(0x7F, 0x21, 0x12)
         r[0] == 0x22 -> {
             val did = (r[1] shl 8) or r[2]
             e.dids[did]?.let { intArrayOf(0x62, r[1], r[2]) + it } ?: intArrayOf(0x7F, 0x22, 0x31)

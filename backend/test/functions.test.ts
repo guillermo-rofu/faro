@@ -689,3 +689,14 @@ test("mecánico experto: recibe la historia de los códigos y el aviso de VIN di
   assert.ok(prompt.includes("otro VIN"));
   assert.ok(prompt.includes("Registrada 5 veces"));
 });
+
+test("mecánico experto: recibe los datos propios de la marca y sus conclusiones", async () => {
+  geminiReply = JSON.stringify({ summary: "ok", urgency: "baja", hypotheses: [] });
+  await expert.handler(post({
+    vehicle: montero2015,
+    summary: { brandData: ["Caja · Temperatura del aceite de la caja: 118 °C"], brandFindings: ["El aceite de la caja está muy caliente (118 °C)."] },
+  }));
+  const prompt = seenBodies.filter((b) => b.includes("DATOS PROPIOS DE LA MARCA")).at(-1) ?? "";
+  assert.ok(prompt.includes("118 °C"));
+  assert.ok(prompt.includes("CONCLUSIONES DE FARO"));
+});

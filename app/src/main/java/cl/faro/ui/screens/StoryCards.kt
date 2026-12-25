@@ -90,8 +90,11 @@ fun shortCarName(state: UiState): String {
 fun rememberStory(state: UiState): Story? {
     val a = state.analysis ?: return null
     val car = shortCarName(state)
-    return remember(a, state.modules, state.expert, car) {
-        StoryTeller.withExpert(StoryTeller.tell(a, car, state.modules, carVin = state.vin ?: state.profile.vin), state.expert?.story)
+    return remember(a, state.modules, state.expert, car, state.brand?.findings) {
+        StoryTeller.withExpert(
+            StoryTeller.tell(a, car, state.modules, carVin = state.vin ?: state.profile.vin, brandFindings = state.brand?.findings.orEmpty()),
+            state.expert?.story,
+        )
     }
 }
 

@@ -317,6 +317,33 @@ class Elm327(private val transport: ObdTransport) {
         return null
     }
 
+    /**
+     * Lee datos propios de la marca (servicios 21/22, solo lectura). Agrupa por computador para cambiar de
+     * dirección lo menos posible. Con [probe], si un computador no contesta nada al primer pedido se salta
+     * el resto de sus pedidos, para no esperar en vano a módulos que el auto no tiene.
+     * Devuelve, por cada comando que respondió, sus valores decodificados.
+     */
+    suspend fun readBrand(cmds: List<cl.faro.brand.BrandCommand>, probe: Boolean = false): Map<cl.faro.brand.BrandCommand, Map<String, Double>> {
+        val out = linkedMapOf<cl.faro.brand.BrandCommand, Map<String, Double>>()
+        if (cmds.isEmpty()) return out
+        try {
+            for (cmd in listOf("ATH0", "ATAT0", "ATST 64", "ATFCSD 300000", "ATFCSM 1")) runCatching { transport.send(cmd, 1_000) }
+            for ((hdr, group) in cmds.groupBy { it.header to (it.responseId ?: (it.header + 8)) }) {
+                target(hdr.first, hdr.second)
+                for ((i, c) in group.withIndex()) {
+                    val bytes = ElmParser.allBytes(sendPatient(c.request, c.service))
+                    // al explorar: si el computador no contesta nada al primer pedido, el auto no lo tiene
+                    if (probe && i == 0 && bytes.isEmpty()) break
+                    val values = c.decode(bytes)
+                    if (values.isNotEmpty()) out[c] = values
+                }
+            }
+        } finally {
+            restoreObd()
+        }
+        return out
+    }
+
     /** Vuelve al modo OBD normal (pedidos funcionales a 7DF, filtros automáticos). */
     private suspend fun restoreObd() {
         for (cmd in listOf("ATFCSM 0", "ATCRA", "ATSH 7DF", "ATST 32", "ATAT1")) runCatching { transport.send(cmd, 1_000) }

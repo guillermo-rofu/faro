@@ -138,6 +138,15 @@ fun PurchaseScreen(state: UiState, onConnect: () -> Unit) {
                 )
             }
         }
+        // kilometrajes de distintos computadores que no coinciden (datos de fábrica Mitsubishi)
+        state.brand?.findings?.firstOrNull { it.id == "odo_mismatch" }?.let { f ->
+            item {
+                SectionCard(title = "Alerta: kilometraje") {
+                    Text(f.title, style = MaterialTheme.typography.titleMedium, color = Crit)
+                    Text(f.detail, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        }
         // piezas con el VIN de otro auto (requiere el escaneo de módulos en En vivo → Módulos)
         state.modules?.let { cl.faro.obd.Uds.vinCheck(it, state.vin ?: state.profile.vin) }?.let { vc ->
             if (vc.hasIssue) item {

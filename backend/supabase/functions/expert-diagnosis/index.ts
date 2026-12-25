@@ -83,6 +83,8 @@ export function buildPrompt(v: Vehicle, km: number | null, s: Obj): string {
     return `  ${str(o.name, 60)} [${str(o.address, 6)}]: ${codes.length ? codes.join("; ") : "sin códigos"}`;
   });
   const symptoms = strs(s.symptoms, 10, 80);
+  const brandData = strs(s.brandData, 30, 120);
+  const brandFindings = strs(s.brandFindings, 8, 300);
   const symptomsText = str(s.symptomsText, 600);
   const local = arr(s.localFindings).slice(0, 14).map((f) => {
     const o = (f ?? {}) as Obj;
@@ -107,7 +109,7 @@ ${sensorTable(s.conditions) || "  (sin datos)"}
 CÓDIGOS: guardados ${strs(dtc.stored, 20, 8).join(", ") || "ninguno"} · pendientes ${strs(dtc.pending, 20, 8).join(", ") || "ninguno"} · permanentes ${strs(dtc.permanent, 20, 8).join(", ") || "ninguno"}
 Check engine: ${mon.milOn === true ? "ENCENDIDO" : "apagado"} · autodiagnósticos incompletos: ${fmt(mon.incomplete)} de ${fmt(mon.available)}
 ${tests.length ? `AUTODIAGNÓSTICO DE LA ECU (modo 06):\n${tests.join("\n")}` : "AUTODIAGNÓSTICO DE LA ECU: no disponible"}
-${str(s.moduleVinCheck, 400) ? `IDENTIDAD DE LOS MÓDULOS: ${str(s.moduleVinCheck, 400)} (no es una falla mecánica; menciónalo en "others" y, si es el tablero, sugiere verificar el kilometraje)\n` : ""}${modules.length ? `OTROS MÓDULOS DEL AUTO (escaneo UDS/KWP; B = carrocería, C = chasis, U = red, el sufijo es el tipo de falla):\n${modules.join("\n")}` : "OTROS MÓDULOS: no se escanearon"}
+${brandData.length ? `DATOS PROPIOS DE LA MARCA (comandos de fábrica leídos con OBDb; experimentales: si un valor no calza con el resto, ignóralo):\n${brandData.map((x) => "  " + x).join("\n")}\n` : ""}${brandFindings.length ? `CONCLUSIONES DE FARO CON ESOS DATOS: ${brandFindings.join(" | ")}\n` : ""}${str(s.moduleVinCheck, 400) ? `IDENTIDAD DE LOS MÓDULOS: ${str(s.moduleVinCheck, 400)} (no es una falla mecánica; menciónalo en "others" y, si es el tablero, sugiere verificar el kilometraje)\n` : ""}${modules.length ? `OTROS MÓDULOS DEL AUTO (escaneo UDS/KWP; B = carrocería, C = chasis, U = red, el sufijo es el tipo de falla):\n${modules.join("\n")}` : "OTROS MÓDULOS: no se escanearon"}
 ${symptomsText ? `EL DUEÑO LO DESCRIBE ASÍ: """${symptomsText}"""
 ` : ""}${symptoms.length ? `SÍNTOMAS QUE NOTA EL DUEÑO: ${symptoms.join("; ")}. Para cada uno, di si los datos lo explican (y con qué), si no lo muestran, o qué revisar fuera del escáner (ruidos mecánicos, frenos, suspensión). Inclúyelos en "story".` : "SÍNTOMAS QUE NOTA EL DUEÑO: no informó ninguno"}
 ${guided.length ? `PRUEBAS GUIADAS HECHAS:\n${guided.join("\n")}` : "PRUEBAS GUIADAS: ninguna"}

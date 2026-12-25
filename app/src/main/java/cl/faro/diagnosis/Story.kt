@@ -254,11 +254,16 @@ object StoryTeller {
     private fun period(s: String) = s.trim().let { if (it.endsWith(".") || it.endsWith("!") || it.endsWith("?")) it else "$it." }
 
     /** El relato armado en el teléfono, sin internet. */
-    fun tell(a: AnalysisResult, carName: String, modules: List<EcuModule>? = null, driving: Boolean = true, carVin: String? = null): Story {
+    fun tell(
+        a: AnalysisResult, carName: String, modules: List<EcuModule>? = null, driving: Boolean = true, carVin: String? = null,
+        brandFindings: List<cl.faro.brand.BrandFinding> = emptyList(),
+    ): Story {
         val st = tellInner(a, carName, modules, driving)
         // piezas con el VIN de otro auto: no es una falla mecánica, pero el dueño (o el comprador) debe saberlo
         val vin = modules?.let { cl.faro.obd.Uds.vinCheck(it, carVin) }
-        return if (vin != null && vin.hasIssue) st.copy(others = st.others + vin.summary()) else st
+        val extra = listOfNotNull(vin?.takeIf { it.hasIssue }?.summary()) +
+            brandFindings.filter { it.level != cl.faro.brand.BrandLevel.INFO }.map { it.title }
+        return if (extra.isEmpty()) st else st.copy(others = st.others + extra)
     }
 
     private fun tellInner(a: AnalysisResult, carName: String, modules: List<EcuModule>?, driving: Boolean): Story {

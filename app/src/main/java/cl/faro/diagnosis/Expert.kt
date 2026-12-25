@@ -53,6 +53,16 @@ data class ExpertOpinion(
  * Solo números y textos técnicos: sin VIN ni datos personales.
  */
 object ExpertSummary {
+    /** Agrega los datos propios de la marca (OBDb) y lo que Faro concluyó de ellos. */
+    fun withBrand(summary: JsonObject, brand: cl.faro.brand.BrandState?): JsonObject {
+        if (brand == null || brand.values.isEmpty()) return summary
+        val data = brand.grouped().flatMap { (_, items) -> items }.take(30)
+        return JsonObject(summary + buildJsonObject {
+            putJsonArray("brandData") { data.forEach { (sg, v) -> add(JsonPrimitive("${sg.group} · ${sg.name}: ${sg.format(v)}")) } }
+            putJsonArray("brandFindings") { brand.findings.forEach { f -> add(JsonPrimitive("${f.title}. ${f.detail}")) } }
+        })
+    }
+
 
     private fun r(x: Double) = round(x * 100) / 100
 

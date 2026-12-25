@@ -78,7 +78,8 @@ fun LiveScreen(state: UiState, onConnect: () -> Unit) {
             )
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
-                listOf("Sensores", "Pruebas", "Módulos", "Cobertura").forEachIndexed { i, label ->
+                // la pestaña "Mitsubishi" aparece solo cuando el auto es de esa marca
+                (listOf("Sensores", "Pruebas", "Módulos", "Cobertura") + listOfNotNull(if (state.brand != null) "Mitsubishi" else null)).forEachIndexed { i, label ->
                     FilterChip(selected = section == i, onClick = { section = i }, label = { Text(label) })
                 }
             }
@@ -89,6 +90,7 @@ fun LiveScreen(state: UiState, onConnect: () -> Unit) {
                 section == 0 -> SensorsGrid(state)
                 section == 1 -> TestsPanel(state)
                 section == 2 -> ModulesPanel(state)
+                section == 4 && state.brand != null -> BrandPanel(state)
                 else -> CoveragePanel(state)
             }
         }
