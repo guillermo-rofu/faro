@@ -90,3 +90,20 @@ class MitsubishiLikeTest {
         assertTrue(ecm.dtcs!!.any { it.code == "P0302" })
     }
 }
+
+class P0427Test {
+    @Test fun p0427SeExplicaComoSensorDeTemperaturaYNoComoEscanerDeMarca() {
+        val info = cl.faro.diagnosis.DtcLibrary.lookup("P0427")
+        assertTrue(info.description.contains("temperatura del catalizador"))
+        assertEquals("exhaust_temp_sensor", info.causes.first().repairKey)
+        val f = cl.faro.diagnosis.Finding("dtc_P0427", info.description, cl.faro.diagnosis.VehicleSystem.EMISSIONS, cl.faro.diagnosis.Severity.WATCH, 0.9,
+            listOf("Código guardado"), info.causes, "Revisar", dtc = "P0427", kind = cl.faro.diagnosis.FindingKind.CODE)
+        val pc = info.causes.map { cl.faro.diagnosis.PricedCause(cl.faro.diagnosis.RepairCatalog[it.repairKey], it.probability, cl.faro.diagnosis.CostRange(40_000, 150_000, 80_000)) }
+        val pf = cl.faro.diagnosis.PricedFinding(f, pc, pc.first().cost)
+        val a = cl.faro.diagnosis.AnalysisResult(0, listOf(pf), cl.faro.diagnosis.HealthReport(88, "", emptyMap(), cl.faro.diagnosis.DataConfidence.HIGH), pf, null, 100)
+        val s = cl.faro.diagnosis.StoryTeller.tell(a, "Mitsubishi Montero")
+        assertTrue(s.noticed, s.noticed.contains("temperatura del escape"))
+        assertTrue(s.meaning, s.meaning.contains("de cada 10 casos") && !s.meaning.contains("escáner de marca"))
+        assertTrue(s.zones.contains(cl.faro.diagnosis.CarZone.EXHAUST))
+    }
+}

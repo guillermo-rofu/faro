@@ -80,6 +80,7 @@ object RepairCatalog {
         r("evap_purge_valve", "Válvula de purga EVAP (canister)", 25, 90, 0.5, 1.0),
         r("gas_cap", "Tapa de combustible", 8, 30, 0.1, 0.2),
         r("evap_leak", "Prueba de humo y reparación EVAP", 10, 60, 1.0, 2.0),
+        r("exhaust_temp_sensor", "Sensor de temperatura del escape o del catalizador", 30, 120, 0.5, 1.5),
         r("dpf_service", "Regeneración / limpieza de filtro de partículas (DPF)", 0, 150, 1.0, 3.0),
         r("glow_plugs", "Bujías de precalentamiento (juego)", 40, 160, 1.0, 3.0),
         // Mantención periódica
@@ -97,7 +98,7 @@ object RepairCatalog {
         r("transmission_service", "Cambio de aceite de caja automática", 60, 180, 1.0, 2.0),
         r("transmission_diag", "Diagnóstico de transmisión", 0, 0, 1.0, 2.0),
         r("electrical_diag", "Diagnóstico eléctrico / módulos", 0, 0, 1.0, 2.0),
-        r("general_diag", "Diagnóstico presencial con escáner de marca", 0, 0, 0.7, 1.2),
+        r("general_diag", "Diagnóstico en taller para ubicar la falla", 0, 0, 0.7, 1.2),
     ).associateBy { it.key }
 
     operator fun get(key: String): RepairItem = items[key] ?: items.getValue("general_diag")

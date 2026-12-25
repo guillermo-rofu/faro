@@ -67,6 +67,7 @@ object PlainLanguage {
         "catalyst" to Text("El filtro del escape (catalizador) está perdiendo eficacia", "Puede impedir que pases la revisión técnica. Es una pieza cara."),
         "catalyst_confirmed" to Text("El filtro del escape (catalizador) está al final de su vida", "El propio computador del auto lo confirmó. Puede impedir pasar la revisión técnica."),
         "cat_hot" to Text("El filtro del escape se está recalentando", "Llega combustible sin quemar al escape; se daña rápido si no se revisa."),
+        "exhaust_temp" to Text("El sensor de temperatura del escape da una señal imposible", "el computador puede limitar la potencia y, en los diésel, dejar de limpiar bien el filtro de partículas; casi siempre es el sensor o su cable, una reparación chica."),
         "egr_error" to Text("Una válvula del motor está sucia con hollín", "Pierde fuerza y puede encender la luz de falla; limpiarla suele bastar."),
         "dpf_loaded" to Text("El filtro de hollín del escape está tapándose", "Un viaje de 20 minutos por carretera suele limpiarlo solo."),
         "codes_cleared" to Text("Alguien borró hace poco los avisos de falla del auto", "Si estás comprando este auto, pregunta por qué. Puede esconder una falla."),

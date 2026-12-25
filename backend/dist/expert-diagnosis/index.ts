@@ -499,7 +499,7 @@ export function fuelFromCatalog(c: string | null): "GASOLINE" | "DIESEL" | "HYBR
 /** Reparaciones que la app sabe cotizar (mismas claves que RepairCatalog.kt). */
 export const REPAIR_KEYS = [
   "abs_sensor", "air_filter", "alternator", "battery", "boost_leak", "brake_discs", "brake_fluid", "brake_pads", "cabin_filter",
-  "cam_sensor", "carbon_cleaning", "catalytic_converter", "clutch", "coolant_flush", "coolant_leak", "crank_sensor", "dpf_service",
+  "cam_sensor", "carbon_cleaning", "catalytic_converter", "clutch", "coolant_flush", "coolant_leak", "crank_sensor", "dpf_service", "exhaust_temp_sensor",
   "drive_belt", "ect_sensor", "ecu_repair", "egr_valve", "electrical_diag", "evap_leak", "evap_purge_valve", "exhaust_leak",
   "fuel_filter", "fuel_pressure_regulator", "fuel_pump", "gas_cap", "general_diag", "glow_plugs", "head_gasket", "iac_valve",
   "iat_sensor", "ignition_coil", "injector_cleaning", "injector_replace", "intake_gasket", "knock_sensor", "low_compression",

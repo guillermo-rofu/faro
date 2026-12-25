@@ -52,6 +52,7 @@ window.FARO_REPAIRS = {
 "gas_cap": "Tapa de combustible",
 "evap_leak": "Prueba de humo y reparación EVAP",
 "dpf_service": "Regeneración / limpieza de filtro de partículas (DPF)",
+"exhaust_temp_sensor": "Sensor de temperatura del escape o del catalizador",
 "glow_plugs": "Bujías de precalentamiento (juego)",
 "air_filter": "Filtro de aire",
 "cabin_filter": "Filtro de habitáculo (polen)",
@@ -66,5 +67,5 @@ window.FARO_REPAIRS = {
 "transmission_service": "Cambio de aceite de caja automática",
 "transmission_diag": "Diagnóstico de transmisión",
 "electrical_diag": "Diagnóstico eléctrico / módulos",
-"general_diag": "Diagnóstico presencial con escáner de marca"
+"general_diag": "Diagnóstico en taller para ubicar la falla",
 };

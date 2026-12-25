@@ -166,6 +166,10 @@ object StoryTeller {
             "el motor viene corrigiendo la mezcla un poco más cada semana",
             "Es como una receta a la que cada vez hay que agregarle un poco más de harina: algo se está desajustando de a poco.",
         ),
+        "exhaust_temp" to Tale(
+            "la señal del sensor que mide la temperatura del escape se salió de lo normal",
+            "Es como un termómetro con el cable suelto: el sensor o su cable mandan una lectura imposible, y el computador ya no sabe qué tan caliente está el escape. Casi nunca es el escape en sí.",
+        ),
         "codes_cleared" to Tale(
             "alguien borró hace poco los avisos de falla del computador",
             "Es como borrar el historial del celular: no significa que haya algo malo, pero vale la pena preguntar por qué.",
@@ -190,6 +194,7 @@ object StoryTeller {
             c == "P0087" || c == "P0093" -> "rail_low"
             c == "P0299" -> "underboost"
             c.startsWith("P040") -> "egr_error"
+            c in setOf("P0425", "P0426", "P0427", "P0428", "P0435", "P0437", "P0438", "P0544", "P0545", "P0546", "P2032", "P2033") -> "exhaust_temp"
             c == "P2002" || c.startsWith("P244") || c == "P2463" -> "dpf_loaded"
             c == "P0101" || c == "P0102" -> "maf_low"
             else -> null
@@ -305,7 +310,9 @@ object StoryTeller {
         }
         val meaning = buildString {
             if (tale != null) append(tale.meaning).append(' ')
-            if (top != null) {
+            if (top != null && top.repair.key == "general_diag") {
+                append("Faro todavía no tiene este código en su biblioteca, así que no podemos decirte la causa más probable: un mecánico tiene que medirlo en el auto.")
+            } else if (top != null) {
                 val inTen = (top.probability * 10).roundToInt().coerceIn(1, 10)
                 append("Lo más probable ($inTen de cada 10 casos) es que sea ${lower(top.repair.name)}.")
             } else if (tale == null) {
@@ -321,7 +328,10 @@ object StoryTeller {
         }
         val advice = buildString {
             append(urgency)
-            if (top != null && main.cost != null) append(" ${upper(top.repair.name)} cuesta entre ${CostEstimator.formatRange(main.cost)} con mano de obra.")
+            if (top != null && main.cost != null) {
+                if (top.repair.key == "general_diag") append(" Un diagnóstico en taller cuesta entre ${CostEstimator.formatRange(main.cost)}.")
+                else append(" ${upper(top.repair.name)} cuesta entre ${CostEstimator.formatRange(main.cost)} con mano de obra.")
+            }
         }
         relevant.drop(1).take(3).forEach { others += PlainLanguage.translate(it).title }
         modIssues.take(3).forEach { (m, z) -> others += moduleLine(m, z) }
