@@ -69,6 +69,7 @@ fun HomeScreen(state: UiState, onConnect: () -> Unit, onStop: () -> Unit, onOpen
     ) {
         item { Header(state, onConnect, onStop) }
         if (state.askWhichCar) item { WhichCarBanner(state) }
+        if (state.phase == Phase.ERROR) item { ConnectionErrorCard(state, onRetry = onConnect) }
         if (scanning && state.scanSteps.isNotEmpty()) item { ScanCompanionCard(state) }
         if (story == null && !scanning) item { WelcomeCard(state, onConnect) }
         if (story != null) {

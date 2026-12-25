@@ -329,6 +329,10 @@ fun VehicleScreen(state: UiState) {
             }
         }
         item {
+            val ctx = androidx.compose.ui.platform.LocalContext.current
+            TextButton(onClick = { cl.faro.ui.screens.shareTechLog(ctx) }, modifier = Modifier.fillMaxWidth()) { Text("Compartir registro técnico del escáner") }
+        }
+        item {
             // Siete toques seguidos en la versión abren el modo maestro (solo sirve con la cuenta del dueño).
             Text(
                 "Faro ${cl.faro.BuildConfig.VERSION_NAME}",

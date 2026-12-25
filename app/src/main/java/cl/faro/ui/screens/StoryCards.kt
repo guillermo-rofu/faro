@@ -318,3 +318,32 @@ fun WelcomeCard(state: UiState, onConnect: () -> Unit) {
 fun AnimatedSection(visible: Boolean, content: @Composable () -> Unit) {
     AnimatedVisibility(visible, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) { content() }
 }
+
+/** Comparte el registro técnico (comandos y respuestas del escáner) por WhatsApp, correo, etc. */
+fun shareTechLog(context: android.content.Context) {
+    val send = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_SUBJECT, "Faro: registro técnico del escáner")
+        putExtra(Intent.EXTRA_TEXT, cl.faro.obd.TechLog.text().ifBlank { "Sin registro todavía: conecta el escáner primero." })
+    }
+    context.startActivity(Intent.createChooser(send, "Compartir registro técnico"))
+}
+
+/** Cuando se corta la conexión: qué pasó, cómo reintentar y cómo mandar el registro para revisarlo. */
+@Composable
+fun ConnectionErrorCard(state: UiState, onRetry: () -> Unit) {
+    val context = LocalContext.current
+    SectionCard(title = "Se cortó la lectura") {
+        Text(state.message, style = MaterialTheme.typography.bodyLarge)
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "Si el auto sigue encendido y el escáner enchufado, toca Reintentar. Si se repite, comparte el registro técnico: muestra lo que respondió el auto y nos permite corregirlo.",
+            style = MaterialTheme.typography.bodyMedium, color = TextMuted,
+        )
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = onRetry, colors = ButtonDefaults.buttonColors(containerColor = Accent), modifier = Modifier.weight(1f)) { Text("Reintentar") }
+            OutlinedButton(onClick = { shareTechLog(context) }, modifier = Modifier.weight(1f)) { Text("Compartir registro") }
+        }
+    }
+}

@@ -73,25 +73,50 @@ class Elm327(private val transport: ObdTransport) {
 
     suspend fun readMany(sensors: List<Sensor>): Map<Sensor, Double> {
         val out = mutableMapOf<Sensor, Double>()
+        var timeouts = 0
         val obd = sensors.filter { it.pid > 0 }
-        if (Sensor.BATTERY_VOLTAGE in sensors) readAdapterVoltage()?.let { out[Sensor.BATTERY_VOLTAGE] = it }
+        suspend fun single(s: Sensor) {
+            try { readSensor(s)?.let { out[s] = it } } catch (e: ObdTimeoutException) { timeouts++ }
+        }
+        if (Sensor.BATTERY_VOLTAGE in sensors) {
+            try { readAdapterVoltage()?.let { out[Sensor.BATTERY_VOLTAGE] = it } } catch (e: ObdTimeoutException) { timeouts++ }
+        }
         if (!canBatch) {
-            for (s in obd) readSensor(s)?.let { out[s] = it }
-            return out
-        }
-        val byPid = obd.groupBy { it.pid }
-        for (chunk in byPid.keys.chunked(6)) {
-            val raw = transport.send("01" + chunk.joinToString("") { "%02X".format(it) }, 2_000)
-            val got = ElmParser.parseMultiPid(raw, chunk.associateWith { pid -> byPid.getValue(pid).first().bytes })
-            if (got.isEmpty()) {
-                if (++multiPidFailures >= 3) multiPidOk = false
-                for (pid in chunk) for (s in byPid.getValue(pid)) readSensor(s)?.let { out[s] = it }
-                continue
+            for (s in obd) single(s)
+        } else {
+            val byPid = obd.groupBy { it.pid }
+            for (chunk in byPid.keys.chunked(6)) {
+                val raw = try {
+                    transport.send("01" + chunk.joinToString("") { "%02X".format(it) }, 3_000)
+                } catch (e: ObdTimeoutException) {
+                    null
+                }
+                val got = raw?.let { ElmParser.parseMultiPid(it, chunk.associateWith { pid -> byPid.getValue(pid).first().bytes }) }.orEmpty()
+                if (got.isEmpty()) {
+                    // este auto no responde bien a varios sensores por pedido: se vuelve a leer de a uno
+                    multiPidFailures += if (raw == null) 2 else 1
+                    if (multiPidFailures >= 3) multiPidOk = false
+                    for (pid in chunk) for (s in byPid.getValue(pid)) single(s)
+                    continue
+                }
+                multiPidFailures = 0
+                for ((pid, data) in got) for (s in byPid.getValue(pid)) runCatching { s.decode(data) }.getOrNull()?.let { out[s] = it }
             }
-            multiPidFailures = 0
-            for ((pid, data) in got) for (s in byPid.getValue(pid)) runCatching { s.decode(data) }.getOrNull()?.let { out[s] = it }
         }
+        // solo es una falla de comunicación si no llegó nada y hubo silencios
+        if (out.isEmpty() && timeouts > 0) throw ObdTimeoutException("lectura de sensores")
         return out
+    }
+
+    /** ¿El escáner mismo responde? (distingue "se cortó el escáner" de "el auto dejó de contestar"). */
+    suspend fun adapterAlive(): Boolean = runCatching { transport.send("ATRV", 2_000).isNotBlank() }.getOrDefault(false)
+
+    /** Vuelve a buscar la comunicación con el auto sin reiniciar el escáner. */
+    suspend fun reconnectCar(): Boolean {
+        restoreObd()
+        runCatching { transport.send("ATSP0", 1_500) }
+        val probe = runCatching { transport.send("0100", 15_000).uppercase() }.getOrDefault("")
+        return probe.contains("41 00") || probe.contains("4100")
     }
 
     // ---------------- Modo 08: prueba del sistema EVAP (única prueba de actuador estandarizada en OBD2) ----------------

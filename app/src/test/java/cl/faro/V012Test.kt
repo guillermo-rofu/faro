@@ -43,3 +43,30 @@ class MasterTest {
         assertTrue(MasterClient.rpcError("""{"message":"Solo administradores de Faro"}""").contains("usuario maestro"))
     }
 }
+
+class RobustReadTest {
+    /** Escáner STN en un auto que no contesta pedidos de varios sensores (se quedan sin respuesta). */
+    private class NoBatchCar(val inner: cl.faro.obd.ObdTransport) : cl.faro.obd.ObdTransport by inner {
+        var silent = false
+        override suspend fun send(command: String, timeoutMs: Long): String {
+            if (silent && !command.startsWith("AT")) throw cl.faro.obd.ObdTimeoutException(command)
+            if (command.startsWith("01") && command.length > 4) throw cl.faro.obd.ObdTimeoutException(command)
+            return inner.send(command, timeoutMs)
+        }
+    }
+
+    @Test fun siElAutoNoAceptaVariosSensoresSigueLeyendoDeAUno(): Unit = kotlinx.coroutines.runBlocking {
+        val t = NoBatchCar(cl.faro.obd.SimulatedTransport(cl.faro.obd.SimulatedTransport.Scenario.HEALTHY, latencyMs = 0))
+        val elm = cl.faro.obd.Elm327(t).also { it.initialize() }
+        val sensors = elm.supportedPids().let { p -> cl.faro.obd.Sensor.entries.filter { it.pid > 0 && it.pid in p }.take(8) }
+        val first = elm.readMany(sensors)
+        assertTrue("lee igual, de a uno", first.size >= 6)
+        assertTrue("deja de pedir de a varios", !elm.canBatch)
+        assertTrue(elm.readMany(sensors).size >= 6)
+        // si el auto se calla del todo, recién ahí es una falla de comunicación
+        t.silent = true
+        val r = runCatching { elm.readMany(sensors) }
+        assertTrue(r.exceptionOrNull() is cl.faro.obd.ObdTimeoutException)
+        assertTrue("el escáner sigue vivo", elm.adapterAlive())
+    }
+}

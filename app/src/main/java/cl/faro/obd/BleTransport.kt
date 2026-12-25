@@ -158,7 +158,18 @@ class BleTransport(private val context: Context, private val device: BluetoothDe
             }
             sb.toString()
         }
-        text ?: throw ObdTimeoutException(command)
+        if (text == null) {
+            // interrumpe al ELM y espera su '>' para no desfasar las respuestas siguientes
+            runCatching {
+                val cr = "\r".toByteArray(Charsets.US_ASCII)
+                if (Build.VERSION.SDK_INT >= 33) g.writeCharacteristic(c, cr, type) else { c.writeType = type; c.value = cr; g.writeCharacteristic(c) }
+                withTimeoutOrNull(1_500) {
+                    while (true) { val ch = incoming.receiveCatching().getOrNull() ?: break; if (String(ch, Charsets.US_ASCII).contains('>')) break }
+                }
+            }
+            throw ObdTimeoutException(command)
+        }
+        text
     }
 
     override fun close() {

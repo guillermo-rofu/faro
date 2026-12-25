@@ -70,6 +70,15 @@ class ClassicSppTransport(private val device: BluetoothDevice) : ObdTransport {
                         delay(5)
                     }
                 }
+                // El ELM sigue ocupado: cualquier carácter lo interrumpe ("STOPPED") y devuelve '>'.
+                // Esperamos ese '>' para que la respuesta atrasada no se mezcle con el próximo comando.
+                runCatching {
+                    out.write("\r".toByteArray(Charsets.US_ASCII)); out.flush()
+                    val until = System.currentTimeMillis() + 1_500
+                    while (System.currentTimeMillis() < until) {
+                        if (inp.available() > 0) { if (inp.read() == '>'.code) break } else delay(5)
+                    }
+                }
                 throw ObdTimeoutException(command)
             } catch (e: IOException) {
                 throw ObdException("Se perdió la conexión Bluetooth", e)

@@ -247,7 +247,8 @@ object MonitorManager {
 
     fun start(transport: ObdTransport) {
         job?.cancel()
-        job = scope.launch { runSession(transport) }
+        cl.faro.obd.TechLog.reset("Faro ${cl.faro.BuildConfig.VERSION_NAME} · ${java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US).format(java.util.Date())} · ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL} · Android ${android.os.Build.VERSION.RELEASE}")
+        job = scope.launch { runSession(cl.faro.obd.LoggingTransport(transport)) }
     }
 
     fun stop() {
@@ -690,6 +691,8 @@ object MonitorManager {
             val latest = mutableMapOf<Sensor, Double>()
             var cycle = 0
             var failures = 0
+            var recoveries = 0
+            var lastOk = System.currentTimeMillis()
             var slowIdx = 0
             var readCount = 0L
             var readWindow = 0L
@@ -714,6 +717,8 @@ object MonitorManager {
                     val got = elm.readMany(toRead)
                     latest.putAll(got)
                     failures = 0
+                    lastOk = System.currentTimeMillis()
+                    if (recoveries > 0 && _state.value.message.startsWith("Reconectando")) _state.update { it.copy(message = "Monitoreando en vivo") }
                     readCount += got.size
                     val now = System.currentTimeMillis()
                     if (readWindow == 0L) readWindow = now
@@ -723,7 +728,18 @@ object MonitorManager {
                         readCount = 0; readWindow = now
                     }
                 } catch (e: ObdTimeoutException) {
-                    if (++failures >= 6) throw ObdException("El adaptador dejó de responder. ¿Se apagó el auto?")
+                    // Antes de rendirse: ¿responde el escáner? Si sí, es el auto el que calló y se reintenta la comunicación.
+                    if (++failures >= 6 && System.currentTimeMillis() - lastOk > 8_000) {
+                        cl.faro.obd.TechLog.add("6 lecturas sin respuesta: verificando escáner")
+                        if (!elm.adapterAlive()) throw ObdException("El escáner dejó de responder. Revisa que siga enchufado y vuelve a conectar.")
+                        if (recoveries >= 3) throw ObdException("El auto dejó de responder. ¿Apagaste el contacto? Vuelve a conectar cuando esté en ON.")
+                        recoveries++
+                        _state.update { it.copy(message = "Reconectando con el auto ($recoveries de 3)…") }
+                        val ok = elm.reconnectCar()
+                        cl.faro.obd.TechLog.add("reconexión con el auto: ${if (ok) "ok" else "sin respuesta"}")
+                        failures = 0
+                        lastOk = System.currentTimeMillis()
+                    }
                 }
                 if (guided == null && cycle % 120 == 60) readCodes(elm)
 
