@@ -11,7 +11,22 @@ import cl.faro.ui.theme.ThemeMode
 import cl.faro.ui.theme.ThemeState
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -94,17 +109,25 @@ fun stopMonitoring(context: Context, state: UiState) {
     if (state.simulated) MonitorManager.stop() else MonitorService.stop(context)
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AppRoot() {
     val state by MonitorManager.state.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var showConnect by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
+    val focus = LocalFocusManager.current
+    val imeVisible = WindowInsets.isImeVisible
+    // cada pestaña recuerda hasta dónde bajaste aunque cambies de pestaña
+    val tabStates = rememberSaveableStateHolder()
+    // "atrás" en otra pestaña vuelve a Salud en vez de cerrar la app
+    BackHandler(enabled = tab != 0 && !imeVisible) { tab = 0 }
 
     Scaffold(
         containerColor = Bg,
         bottomBar = {
-            NavigationBar(containerColor = Surface1) {
+            // mientras escribes, la barra inferior se esconde para dar espacio al teclado
+            if (!imeVisible) NavigationBar(containerColor = Surface1) {
                 tabs.forEachIndexed { i, t ->
                     NavigationBarItem(
                         selected = tab == i,
@@ -123,8 +146,14 @@ fun AppRoot() {
             }
         },
     ) { padding ->
-        Box(Modifier.padding(padding).fillMaxSize()) {
-            when (tab) {
+        Box(
+            Modifier.padding(padding).consumeWindowInsets(padding).imePadding().fillMaxSize()
+                // tocar fuera de un campo cierra el teclado
+                .pointerInput(Unit) { detectTapGestures(onTap = { focus.clearFocus() }) },
+        ) {
+            AnimatedContent(tab, transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(90)) }, label = "tab") { t ->
+            tabStates.SaveableStateProvider(t) {
+            when (t) {
                 0 -> HomeScreen(
                     state = state,
                     onConnect = { showConnect = true },
@@ -136,13 +165,15 @@ fun AppRoot() {
                 3 -> PurchaseScreen(state, onConnect = { showConnect = true })
                 else -> VehicleScreen(state)
             }
+            }
+            }
         }
     }
     if (showConnect) ConnectSheet(onDismiss = { showConnect = false })
     if (cl.faro.ui.screens.MasterSession.open) {
         androidx.compose.ui.window.Dialog(
             onDismissRequest = { cl.faro.ui.screens.MasterSession.open = false },
-            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
         ) { cl.faro.ui.screens.MasterScreen() }
     }
 }

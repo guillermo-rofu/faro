@@ -1,5 +1,8 @@
 package cl.faro.ui.screens
 
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.ImeAction
+import cl.faro.ui.components.keepVisible
 import android.Manifest
 import android.content.Intent
 import android.net.Uri
@@ -101,11 +104,12 @@ private fun RequestForm(state: UiState) {
         style = MaterialTheme.typography.bodySmall, color = TextMuted,
     )
     Spacer(Modifier.height(8.dp))
-    OutlinedTextField(name, { name = it.take(60) }, label = { Text("Tu nombre") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-    OutlinedTextField(phone, { phone = it.take(20) }, label = { Text("Teléfono / WhatsApp") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone))
-    OutlinedTextField(comuna, { comuna = it.take(60) }, label = { Text("Comuna") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-    OutlinedTextField(note, { note = it.take(500) }, label = { Text("Comentario para el taller (opcional)") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
+    OutlinedTextField(name, { name = it.take(60) }, label = { Text("Tu nombre") }, singleLine = true, keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next), modifier = Modifier.keepVisible().fillMaxWidth())
+    OutlinedTextField(phone, { phone = it.take(20) }, label = { Text("Teléfono / WhatsApp") }, singleLine = true, modifier = Modifier.keepVisible().fillMaxWidth(),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = ImeAction.Next))
+    OutlinedTextField(comuna, { comuna = it.take(60) }, label = { Text("Comuna") }, singleLine = true, keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next), modifier = Modifier.keepVisible().fillMaxWidth())
+    OutlinedTextField(note, { note = it.take(500) }, label = { Text("Comentario para el taller (opcional)") },
+        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences), modifier = Modifier.keepVisible().fillMaxWidth(), minLines = 2)
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
         Column(Modifier.weight(1f)) {
             Text("Usar mi ubicación aproximada", style = MaterialTheme.typography.bodyMedium)

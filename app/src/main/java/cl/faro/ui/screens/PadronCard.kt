@@ -1,5 +1,6 @@
 package cl.faro.ui.screens
 
+import cl.faro.ui.components.keepVisible
 import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -123,13 +124,13 @@ private fun PadronFields(ps: PadronState, make0: String, model0: String, year0: 
     Text("Lo que leí (corrige si hace falta)", style = MaterialTheme.typography.labelLarge)
     Spacer(Modifier.height(4.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedTextField(make, { make = it }, label = { Text("Marca") }, singleLine = true, modifier = Modifier.weight(1f),
+        OutlinedTextField(make, { make = it }, label = { Text("Marca") }, singleLine = true, modifier = Modifier.keepVisible().weight(1f),
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters))
         OutlinedTextField(year, { year = it.filter(Char::isDigit).take(4) }, label = { Text("Año") }, singleLine = true,
-            modifier = Modifier.width(96.dp), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+            modifier = Modifier.keepVisible().width(96.dp), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
     }
     OutlinedTextField(model, { model = it }, label = { Text("Modelo (como dice el padrón)") }, singleLine = true,
-        modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters))
+        modifier = Modifier.keepVisible().fillMaxWidth(), keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters))
     if (changed) TextButton(onClick = { MonitorManager.editPadron(make, model, year.toIntOrNull()) }, enabled = !ps.searching) {
         Text("Buscar de nuevo")
     }

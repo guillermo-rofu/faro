@@ -1,5 +1,8 @@
 package cl.faro.ui.screens
 
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.systemBarsPadding
+import cl.faro.ui.components.keepVisible
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -102,7 +105,7 @@ fun MasterScreen() {
     var signedIn by remember { mutableStateOf(c.signedIn) }
     var selected by remember { mutableStateOf<String?>(null) }
     BackHandler { if (selected != null) selected = null else MasterSession.open = false }
-    Column(Modifier.fillMaxSize().background(Bg)) {
+    Column(Modifier.fillMaxSize().background(Bg).systemBarsPadding().imePadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { if (selected != null) selected = null else MasterSession.open = false }) {
                 Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Volver")
@@ -137,11 +140,11 @@ private fun MasterLogin(onDone: () -> Unit) {
                 )
                 Spacer(Modifier.height(12.dp))
                 OutlinedTextField(email, { email = it }, label = { Text("Correo") }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email), modifier = Modifier.fillMaxWidth())
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = androidx.compose.ui.text.input.ImeAction.Next), modifier = Modifier.keepVisible().fillMaxWidth())
                 Spacer(Modifier.height(8.dp))
                 OutlinedTextField(pass, { pass = it }, label = { Text("Contraseña") }, singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), modifier = Modifier.fillMaxWidth())
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), modifier = Modifier.keepVisible().fillMaxWidth())
                 if (error.isNotBlank()) Text(error, color = Crit, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp))
                 Spacer(Modifier.height(12.dp))
                 Button(
@@ -179,11 +182,11 @@ private fun MasterList(onOpen: (String) -> Unit) {
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             SectionCard(title = "Buscar") {
-                OutlinedTextField(query, { query = it }, label = { Text("Marca, modelo o año") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(query, { query = it }, label = { Text("Marca, modelo o año") }, singleLine = true, modifier = Modifier.keepVisible().fillMaxWidth())
                 Spacer(Modifier.height(8.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(vin, { vin = it.uppercase().filter { ch -> ch.isLetterOrDigit() }.take(17) }, label = { Text("VIN exacto") },
-                        singleLine = true, modifier = Modifier.weight(1f))
+                        singleLine = true, modifier = Modifier.keepVisible().weight(1f))
                     Spacer(Modifier.width(8.dp))
                     TextButton(enabled = vin.length == 17, onClick = {
                         scope.launch {

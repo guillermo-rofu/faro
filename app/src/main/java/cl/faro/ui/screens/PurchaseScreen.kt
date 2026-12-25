@@ -1,5 +1,6 @@
 package cl.faro.ui.screens
 
+import cl.faro.ui.components.keepVisible
 import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -88,14 +89,14 @@ fun PurchaseScreen(state: UiState, onConnect: () -> Unit) {
                 OutlinedTextField(
                     value = km, onValueChange = { km = it.filter(Char::isDigit).take(7) },
                     label = { Text("Kilometraje que marca el tablero") }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = androidx.compose.ui.text.input.ImeAction.Next), modifier = Modifier.keepVisible().fillMaxWidth(),
                 )
                 Spacer(Modifier.height(6.dp))
                 OutlinedTextField(
                     value = kmNext, onValueChange = { kmNext = it.filter(Char::isDigit).take(6) },
                     label = { Text("Km que recorrerás en 6 meses") }, singleLine = true,
                     supportingText = { Text("Promedio en Chile ≈ 7.500 km por semestre (supuesto)") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.keepVisible().fillMaxWidth(),
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {

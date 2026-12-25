@@ -1,5 +1,6 @@
 package cl.faro.ui.screens
 
+import cl.faro.ui.components.keepVisible
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -56,6 +57,19 @@ fun SymptomsCard(state: UiState) {
         Symptoms.check(state.symptoms, state.analysis, state.guidedResults, available)
     }
     var text by remember(state.symptomsText) { mutableStateOf(state.symptomsText) }
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    // una vibración corta cuando Faro termina de entender lo que escribiste
+    androidx.compose.runtime.LaunchedEffect(state.triage) {
+        if (state.triage != null) haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+    }
+    val analyze = {
+        if (!state.triageLoading && text.trim().length >= 3) {
+            keyboard?.hide(); focus.clearFocus()
+            MonitorManager.analyzeSymptoms(text)
+        }
+    }
     SectionCard(title = "¿Qué le notas al auto?") {
         Text(
             "Cuéntalo con tus palabras, como se lo dirías a un mecánico. Faro lo entiende, vigila más de cerca esos sistemas y te dice si los datos lo confirman o lo descartan.",
@@ -65,15 +79,30 @@ fun SymptomsCard(state: UiState) {
         OutlinedTextField(
             value = text, onValueChange = { text = it.take(600) },
             placeholder = { Text("Ej.: cuando acelero y doblo suena un chillido muy feo") },
-            minLines = 2, maxLines = 5, modifier = Modifier.fillMaxWidth(),
+            minLines = 2, maxLines = 5,
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences,
+                imeAction = androidx.compose.ui.text.input.ImeAction.Done,
+            ),
+            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { analyze() }),
+            modifier = Modifier.keepVisible().fillMaxWidth(),
         )
         Spacer(Modifier.height(8.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Button(
-                onClick = { MonitorManager.analyzeSymptoms(text) },
+                onClick = { analyze() },
                 enabled = !state.triageLoading && text.trim().length >= 3,
                 colors = ButtonDefaults.buttonColors(containerColor = Accent),
-            ) { Text(if (state.triageLoading) "Entendiendo…" else if (state.triage == null) "Analizar" else "Analizar de nuevo") }
+            ) {
+                if (state.triageLoading) {
+                    androidx.compose.material3.CircularProgressIndicator(
+                        strokeWidth = 2.dp, color = androidx.compose.ui.graphics.Color.White,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                }
+                Text(if (state.triageLoading) "Entendiendo…" else if (state.triage == null) "Analizar" else "Analizar de nuevo")
+            }
             if (state.triage != null) TextButton(onClick = { text = ""; MonitorManager.clearSymptoms() }) { Text("Borrar") }
         }
         state.triage?.let { tr ->

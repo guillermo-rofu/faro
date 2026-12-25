@@ -1,5 +1,6 @@
 package cl.faro.ui.screens
 
+import cl.faro.ui.components.keepVisible
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -118,7 +119,7 @@ fun VehicleScreen(state: UiState) {
                     supportingText = { Text(if (state.vin != null) "Leído automáticamente desde el auto" else "Se lee solo al conectar; si tu auto no lo entrega, escríbelo") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.keepVisible().fillMaxWidth(),
                 )
                 info?.let { i ->
                     Spacer(Modifier.height(6.dp))
@@ -138,8 +139,8 @@ fun VehicleScreen(state: UiState) {
                 }
                 Spacer(Modifier.height(6.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(make, { make = it; saved = false }, label = { Text("Marca") }, singleLine = true, modifier = Modifier.weight(1f))
-                    OutlinedTextField(model, { model = it; saved = false }, label = { Text("Modelo") }, singleLine = true, modifier = Modifier.weight(1f))
+                    OutlinedTextField(make, { make = it; saved = false }, label = { Text("Marca") }, singleLine = true, modifier = Modifier.keepVisible().weight(1f))
+                    OutlinedTextField(model, { model = it; saved = false }, label = { Text("Modelo") }, singleLine = true, modifier = Modifier.keepVisible().weight(1f))
                 }
             }
         }
@@ -171,16 +172,16 @@ fun VehicleScreen(state: UiState) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(
                         year, { year = it.filter(Char::isDigit).take(4); saved = false }, label = { Text("Año") }, singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.keepVisible().weight(1f),
                     )
                     OutlinedTextField(
                         disp, { disp = it.replace(',', '.').filter { c -> c.isDigit() || c == '.' }.take(4); saved = false },
                         label = { Text("Cilindrada (L)") }, singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.keepVisible().weight(1f),
                     )
                     OutlinedTextField(
                         cyl, { cyl = it.filter(Char::isDigit).take(2); saved = false }, label = { Text("Cil.") }, singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(0.7f),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.keepVisible().weight(0.7f),
                     )
                 }
                 Spacer(Modifier.height(10.dp))
@@ -237,7 +238,7 @@ fun VehicleScreen(state: UiState) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(
                         dash, { dash = it.filter(Char::isDigit).take(7) }, label = { Text("Km del tablero") }, singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.keepVisible().weight(1f),
                     )
                     Spacer(Modifier.width(8.dp))
                     TextButton(onClick = { MonitorManager.updateSettings { it.copy(dashboardKm = dash.toIntOrNull()) } }) { Text("Guardar") }
