@@ -656,6 +656,7 @@ test("mecánico experto: pide el relato para el dueño y lo devuelve saneado", a
   const r = await (await expert.handler(post({ vehicle: montero2015, km: 182000, summary: sessionSummary }))).json();
   const prompt = seenBodies.filter((b) => b.includes("maestro mecánico")).at(-1) ?? "";
   assert.ok(prompt.includes("Cero siglas") && prompt.includes("headline"));
+  assert.ok(prompt.includes("SÍNTOMAS QUE NOTA EL DUEÑO"));
   assert.equal(r.story.headline, "Tu Montero anda, pero conviene revisar el filtro de petróleo.");
   assert.equal(r.story.light, "amarillo", "color desconocido → amarillo");
 });

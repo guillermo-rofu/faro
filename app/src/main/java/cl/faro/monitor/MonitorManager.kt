@@ -171,6 +171,8 @@ data class UiState(
     val evapMessage: String = "",
     /** Kilometraje encontrado en el auto (OBD estándar, UDS o módulo de la marca). */
     val odometer: cl.faro.obd.OdometerReading? = null,
+    /** Síntomas que marcó el dueño: enfocan la lectura y se cruzan con el diagnóstico. */
+    val symptoms: Set<String> = emptySet(),
     /** Pasos de la conexión, contados en simple mientras Faro revisa el auto. */
     val scanSteps: List<ScanStep> = emptyList(),
     // Cotizaciones de talleres
@@ -710,7 +712,11 @@ object MonitorManager {
                     // los sensores lentos se reparten de a 3 por ciclo para no frenar la lectura en vivo
                     val chunk = if (slow.isEmpty()) emptyList() else List(minOf(3, slow.size)) { slow[(slowIdx + it) % slow.size] }
                     slowIdx = (slowIdx + chunk.size) % maxOf(1, slow.size)
-                    fast + chunk + (if (cycle % 8 == 0) listOf(Sensor.BATTERY_VOLTAGE) else emptyList())
+                    // los síntomas marcados suben sus sensores a la lectura de cada vuelta
+                    val focus = cl.faro.diagnosis.Symptoms.focusSensors(_state.value.symptoms)
+                    val extra = sensors.filter { it in focus && it !in fast && it !in chunk }
+                    val volt = cycle % 8 == 0 || Sensor.BATTERY_VOLTAGE in focus
+                    fast + extra + chunk + (if (volt) listOf(Sensor.BATTERY_VOLTAGE) else emptyList())
                 }
                 // OBDLink (STN): varios sensores por pedido; ELM327: uno por uno
                 try {
@@ -906,7 +912,8 @@ object MonitorManager {
             return
         }
         val input = AnalysisInput(snapshot, st.storedDtcs, st.pendingDtcs, st.monitor, st.profile, st.ranges, st.permanentDtcs, st.selfTests.orEmpty(), trendPoints(st.history))
-        val summary = cl.faro.diagnosis.ExpertSummary.build(input, st.analysis, st.selfTests, st.guidedResults, st.protocol, st.modules)
+        val summary = cl.faro.diagnosis.ExpertSummary.build(input, st.analysis, st.selfTests, st.guidedResults, st.protocol, st.modules,
+            st.symptoms.mapNotNull { cl.faro.diagnosis.Symptoms.byId(it)?.label })
         val km = st.mileage(currentYear()).bestKm
         _state.update { it.copy(expertLoading = true, expertMessage = "") }
         scope.launch(Dispatchers.IO) {
@@ -984,6 +991,10 @@ object MonitorManager {
     }
 
     fun cancelGuided() = _state.update { it.copy(guided = null) }
+
+    fun toggleSymptom(id: String) = _state.update { st ->
+        st.copy(symptoms = if (id in st.symptoms) st.symptoms - id else st.symptoms + id)
+    }
 
     private fun stepGuided(run: GuidedRun, sample: Sample) {
         val elapsedMs = sample.t - run.startedAt

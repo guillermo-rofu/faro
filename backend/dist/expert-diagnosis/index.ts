@@ -570,6 +570,7 @@ export function buildPrompt(v: Vehicle, km: number | null, s: Obj): string {
     });
     return `  ${str(o.name, 60)} [${str(o.address, 6)}]: ${codes.length ? codes.join("; ") : "sin códigos"}`;
   });
+  const symptoms = strs(s.symptoms, 10, 80);
   const local = arr(s.localFindings).slice(0, 14).map((f) => {
     const o = (f ?? {}) as Obj;
     const id = str(o.id, 40);
@@ -594,6 +595,7 @@ CÓDIGOS: guardados ${strs(dtc.stored, 20, 8).join(", ") || "ninguno"} · pendie
 Check engine: ${mon.milOn === true ? "ENCENDIDO" : "apagado"} · autodiagnósticos incompletos: ${fmt(mon.incomplete)} de ${fmt(mon.available)}
 ${tests.length ? `AUTODIAGNÓSTICO DE LA ECU (modo 06):\n${tests.join("\n")}` : "AUTODIAGNÓSTICO DE LA ECU: no disponible"}
 ${modules.length ? `OTROS MÓDULOS DEL AUTO (escaneo UDS/KWP; B = carrocería, C = chasis, U = red, el sufijo es el tipo de falla):\n${modules.join("\n")}` : "OTROS MÓDULOS: no se escanearon"}
+${symptoms.length ? `SÍNTOMAS QUE NOTA EL DUEÑO: ${symptoms.join("; ")}. Para cada uno, di si los datos lo explican (y con qué), si no lo muestran, o qué revisar fuera del escáner (ruidos mecánicos, frenos, suspensión). Inclúyelos en "story".` : "SÍNTOMAS QUE NOTA EL DUEÑO: no informó ninguno"}
 ${guided.length ? `PRUEBAS GUIADAS HECHAS:\n${guided.join("\n")}` : "PRUEBAS GUIADAS: ninguna"}
 ${local.length ? `LO QUE YA DETECTÓ EL TELÉFONO (reglas, PATTERN = patrón cruzado, TREND = tendencia entre sesiones, SELF_TEST = modo 06, CODE = código):\n${local.join("\n")}` : "MOTOR DE REGLAS Y PATRONES: sin hallazgos"}
 ${health ? `PUNTAJE INTEGRAL DEL TELÉFONO: ${Math.round(num(health.score) ?? 0)}/100 — ${str(health.explanation, 200)}${str(health.coverage, 80) ? ` (cobertura: ${str(health.coverage, 80)})` : ""}\n${systems.join("\n")}` : ""}

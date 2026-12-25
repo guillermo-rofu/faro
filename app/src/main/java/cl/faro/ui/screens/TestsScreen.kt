@@ -63,6 +63,7 @@ fun TestsPanel(state: UiState) {
     val available = remember(state.profile, state.supported) { GuidedTests.available(state.profile, state.supported) }
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         state.guided?.let { run -> item { GuidedCard(run, state) } }
+        item { SymptomsCard(state) }
 
         item { SelfTestsCard(state, connected) }
 
@@ -73,8 +74,12 @@ fun TestsPanel(state: UiState) {
                 style = MaterialTheme.typography.bodySmall, color = TextMuted,
             )
         }
-        items(available, key = { it.id }) { t ->
+        val recommended = cl.faro.diagnosis.Symptoms.recommendedTests(state.symptoms, available).map { it.id }
+        val ordered = available.sortedBy { t -> recommended.indexOf(t.id).let { if (it < 0) Int.MAX_VALUE else it } }
+        items(ordered, key = { it.id }) { t ->
             SectionCard(title = t.title) {
+                if (t.id in recommended) Pill("Recomendada por tus síntomas", Accent)
+                state.guidedResults[t.id]?.let { v -> Text("Último resultado: ${v.headline}", style = MaterialTheme.typography.bodySmall, color = levelColor(v.level)) }
                 Text(t.summary, style = MaterialTheme.typography.bodySmall, color = TextMuted)
                 Spacer(Modifier.height(6.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {

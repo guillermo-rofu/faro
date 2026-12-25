@@ -66,6 +66,7 @@ object RepairCatalog {
         r("alternator", "Alternador (reconstruido o nuevo)", 120, 360, 1.0, 2.5),
         r("voltage_regulator", "Regulador de voltaje", 30, 90, 1.0, 2.0),
         r("drive_belt", "Correa de accesorios y tensor", 15, 60, 0.5, 1.5),
+        r("power_steering", "Revisión de dirección hidráulica (líquido, fugas, bomba)", 10, 180, 0.5, 2.5),
         r("battery", "Batería", 70, 170, 0.2, 0.5),
         r("wiring_repair", "Revisión y reparación de cableado/conector", 0, 30, 0.5, 2.5),
         r("ecu_repair", "Diagnóstico/reparación de computador (ECU)", 0, 250, 1.0, 4.0),

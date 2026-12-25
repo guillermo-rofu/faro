@@ -23,8 +23,8 @@ android {
         applicationId = "cl.faro.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 16
-        versionName = "0.12.3"
+        versionCode = 17
+        versionName = "0.13.0"
         buildConfigField("String", "SUPABASE_URL", "\"${localProps.getProperty("supabase.url", "")}\"")
         buildConfigField("String", "SUPABASE_ANON_KEY", "\"${localProps.getProperty("supabase.anonKey", "")}\"")
     }

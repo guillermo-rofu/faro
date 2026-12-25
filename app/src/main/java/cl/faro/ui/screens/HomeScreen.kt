@@ -76,6 +76,7 @@ fun HomeScreen(state: UiState, onConnect: () -> Unit, onStop: () -> Unit, onOpen
             item { TrafficLightCard(state, story) }
             item { StoryCard(state, story, onQuote = onOpenDiagnosis) }
         }
+        item { SymptomsCard(state) }
         if (state.history.isNotEmpty()) item { HistoryStoryCard(state) }
         if (a != null) {
             item { TechnicalToggle(showTech) { showTech = !showTech } }

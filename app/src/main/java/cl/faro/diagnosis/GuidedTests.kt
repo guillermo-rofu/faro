@@ -78,7 +78,30 @@ object GuidedTests {
         listOf(Sensor.FUEL_RAIL, Sensor.FUEL_RAIL_ABS, Sensor.RPM),
     )
 
-    val all = listOf(BATTERY, CRANKING, CHARGING, PEDAL, O2, VACUUM, RAIL)
+    val STEERING = GuidedTest(
+        "steering", "Correa y dirección", "Si la correa de accesorios patina cuando la dirección hidráulica se esfuerza (chillido al doblar).",
+        EngineNeed.RUNNING, 30,
+        listOf(
+            0 to "Motor en ralentí, auto detenido y volante derecho. No toques nada.",
+            10 to "Gira el volante hasta el tope a un lado y mantenlo 3 segundos; luego hasta el tope al otro lado.",
+            26 to "Suelta el volante. ¿Escuchaste un chillido? Anótalo.",
+        ),
+        listOf(Sensor.BATTERY_VOLTAGE, Sensor.RPM),
+    )
+    val GEARBOX = GuidedTest(
+        "gearbox", "Caja de cambios", "Compara revoluciones y velocidad en cada marcha: si suben las revoluciones sin que el auto acelere, la caja o el embrague patinan.",
+        EngineNeed.RUNNING, 150,
+        listOf(
+            0 to "Deja el teléfono en un soporte y no mires la pantalla mientras manejas: Faro mide solo.",
+            5 to "Parte y acelera suave, pasando por todos los cambios hasta unos 60 km/h.",
+            60 to "Donde sea seguro, acelera con decisión unos segundos en una marcha intermedia.",
+            95 to "Mantén una velocidad pareja (50 a 70 km/h) en la marcha más alta.",
+            140 to "Listo: ya puedes manejar normal.",
+        ),
+        listOf(Sensor.RPM, Sensor.SPEED, Sensor.THROTTLE, Sensor.PEDAL_D, Sensor.ENGINE_LOAD),
+    )
+
+    val all = listOf(BATTERY, CRANKING, CHARGING, STEERING, PEDAL, O2, VACUUM, RAIL, GEARBOX)
 
     fun byId(id: String) = all.firstOrNull { it.id == id }
 
@@ -89,6 +112,7 @@ object GuidedTests {
             "o2" -> profile.fuel != FuelType.DIESEL && Sensor.O2_B1S1 in supported
             "vacuum" -> profile.fuel != FuelType.DIESEL && (Sensor.STFT_B1 in supported || Sensor.LTFT_B1 in supported)
             "rail" -> profile.fuel == FuelType.DIESEL && (Sensor.FUEL_RAIL in supported || Sensor.FUEL_RAIL_ABS in supported)
+            "gearbox" -> Sensor.SPEED in supported
             else -> true
         }
     }
@@ -101,6 +125,8 @@ object GuidedTests {
         "o2" -> o2(samples)
         "vacuum" -> vacuum(samples, test)
         "rail" -> rail(samples, test)
+        "steering" -> steering(samples)
+        "gearbox" -> gearbox(samples)
         else -> TestVerdict(TestLevel.INCONCLUSIVE, "Prueba desconocida", emptyList())
     }
 
@@ -254,6 +280,77 @@ object GuidedTests {
                 "Puede ser la bomba de alta, el regulador o inyectores con retorno excesivo.", listOf("injector_replace", "fuel_filter"))
             peak < a * 1.5 -> TestVerdict(TestLevel.WARN, "La presión no sube bien al acelerar", details, listOf("fuel_filter", "injector_replace"))
             else -> TestVerdict(TestLevel.OK, "El riel de combustible sostiene la presión", details)
+        }
+    }
+
+    fun steering(samples: List<Sample>): TestVerdict {
+        if (!running(samples)) return TestVerdict(TestLevel.INCONCLUSIVE, "El motor no estaba en marcha", listOf("Esta prueba se hace con el motor en ralentí."))
+        val base = samples.elapsed(2, 10)
+        val turn = samples.elapsed(11, 27)
+        val bv = base.values(Sensor.BATTERY_VOLTAGE); val tv = turn.values(Sensor.BATTERY_VOLTAGE)
+        val br = base.values(Sensor.RPM); val tr = turn.values(Sensor.RPM)
+        if (br.size < 3 || tr.size < 3) return TestVerdict(TestLevel.INCONCLUSIVE, "Faltaron lecturas", listOf("Repite la prueba sin desconectar el escáner."))
+        val rpmDip = br.average() - tr.min()
+        val vDrop = if (bv.size >= 3 && tv.size >= 3) bv.average() - tv.min() else null
+        val details = mutableListOf("Caída de revoluciones al girar: ${rpmDip.toInt()} rpm (normal: menos de 150).")
+        if (vDrop != null) details += "Caída de voltaje al girar: ${"%.2f".format(Locale.US, vDrop)} V (normal: menos de 0,5 V)."
+        val tips = "Si igual chilla al doblar: revisa el nivel del líquido de dirección y, en un 4x4, usa 2H o 4H en pavimento (no 4HLc)."
+        return if (rpmDip >= 150 || (vDrop ?: 0.0) >= 0.5)
+            TestVerdict(TestLevel.WARN, "La correa o la dirección se esfuerzan de más", details +
+                "Al girar, el motor y el alternador pierden fuerza: típico de una correa gastada o floja, o de la bomba de dirección trabajando forzada.",
+                listOf("drive_belt", "power_steering"))
+        else TestVerdict(TestLevel.OK, "La correa no mostró patinaje al girar", details + tips)
+    }
+
+    /**
+     * Caja de cambios: en cada marcha, revoluciones ÷ velocidad es fija. Se buscan las marchas (grupos de relación estable)
+     * y los momentos en que las revoluciones suben sin que el auto acelere ni entre una marcha más baja (patinaje).
+     */
+    fun gearbox(samples: List<Sample>): TestVerdict {
+        data class P(val t: Long, val rpm: Double, val kmh: Double, val pedal: Double?) { val r get() = rpm / kmh }
+        val moving = samples.mapNotNull { s ->
+            val rpm = s[Sensor.RPM] ?: return@mapNotNull null
+            val kmh = s[Sensor.SPEED] ?: return@mapNotNull null
+            if (kmh < 10 || rpm < 800) null else P(s.t, rpm, kmh, s[Sensor.THROTTLE] ?: s[Sensor.PEDAL_D] ?: s[Sensor.ENGINE_LOAD])
+        }
+        if (moving.size < 20) return TestVerdict(TestLevel.INCONCLUSIVE, "No hubo suficiente manejo",
+            listOf("La prueba necesita al menos un minuto andando sobre 10 km/h, pasando por los cambios."))
+        // marchas: grupos de relación parecida (menos de 10 % entre vecinos), con al menos 4 lecturas
+        val sorted = moving.map { it.r }.sorted()
+        val groups = mutableListOf(mutableListOf(sorted.first()))
+        for (x in sorted.drop(1)) if (x > groups.last().last() * 1.10) groups += mutableListOf(x) else groups.last() += x
+        val gears = groups.filter { it.size >= 4 }.map { it[it.size / 2] }
+        fun nearGear(r: Double) = gears.any { abs(r - it) / it < 0.06 }
+        var slips = 0
+        for (i in 1 until moving.size) {
+            val a = moving[i - 1]; val b = moving[i]
+            if (b.t - a.t > 1_600) continue
+            val pushing = b.pedal == null || b.pedal >= 25
+            if (b.rpm - a.rpm >= 250 && b.kmh - a.kmh <= 1.0 && pushing) {
+                // una bajada de marcha termina en otra relación estable; un patinaje no
+                val after = moving.subList(i, minOf(i + 3, moving.size)).map { it.r }
+                val settles = nearGear(b.r) && after.size >= 2 && after.all { abs(it - after.first()) / after.first() < 0.05 }
+                if (!settles) slips++
+            }
+        }
+        // crucero: en la marcha más alta y a velocidad pareja, la relación no debería moverse
+        val cruise = moving.filter { it.kmh >= 50 }.zipWithNext()
+            .filter { (x, y) -> y.t - x.t <= 1_600 && abs(y.kmh - x.kmh) < 2 }
+            .map { (x, y) -> abs(y.r - x.r) / x.r }
+            .filter { it < 0.10 }   // misma marcha (un cambio de marcha mueve la relación mucho más)
+        val cruiseVar = if (cruise.size >= 8) cruise.average() else null
+        val details = mutableListOf(
+            "Marchas reconocidas: ${gears.size} (${gears.joinToString(", ") { "${(it * 10).toInt()} rpm cada 10 km/h" }}).",
+            "Subidas de revoluciones sin aceleración: $slips.",
+        )
+        cruiseVar?.let { details += "Variación en crucero: ${"%.1f".format(Locale.US, it * 100)} % entre lecturas (firme: menos de 3 %)." }
+        details += "En automáticas es normal un pequeño deslizamiento al partir; la prueba mira lo que pasa ya en movimiento."
+        val repairs = listOf("transmission_service", "transmission_diag", "clutch")
+        return when {
+            slips >= 2 -> TestVerdict(TestLevel.FAIL, "La caja patina: suben las revoluciones sin que el auto acelere", details, repairs)
+            slips == 1 || (cruiseVar ?: 0.0) > 0.03 -> TestVerdict(TestLevel.WARN, "Hubo un deslizamiento: conviene repetir y revisar el aceite de la caja", details, repairs)
+            gears.size < 2 -> TestVerdict(TestLevel.INCONCLUSIVE, "No alcancé a ver varias marchas", details + "Repite pasando por todos los cambios.")
+            else -> TestVerdict(TestLevel.OK, "La caja mantiene relaciones firmes en cada marcha", details)
         }
     }
 }
