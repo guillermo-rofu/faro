@@ -96,7 +96,7 @@ private fun deviceName(d: BluetoothDevice): String = runCatching { d.name }.getO
 
 private fun looksLikeObd(d: BluetoothDevice): Boolean {
     val n = deviceName(d).uppercase()
-    return listOf("OBD", "ELM", "KONNWEI", "KW9", "V-LINK", "VLINK", "SCAN").any { n.contains(it) }
+    return listOf("OBD", "ELM", "KONNWEI", "KW9", "V-LINK", "VLINK", "SCAN", "VEEPEAK", "VGATE", "ICAR", "CARISTA", "BAFX", "FIXD", "THINKCAR", "LELINK", "ANCEL", "AUTEL", "TOPDON", "LAUNCH").any { n.contains(it) }
 }
 
 @SuppressLint("MissingPermission")
@@ -154,8 +154,8 @@ fun ConnectSheet(onDismiss: () -> Unit) {
                     Text("Conectar escáner", style = MaterialTheme.typography.titleLarge)
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        "Enchufa tu escáner (KW905, OBDLink MX+ u otro ELM327) al puerto OBD2 bajo el volante y pon el contacto en ON. " +
-                            "Un OBDLink se vincula una vez en el Bluetooth del teléfono, presionando el botón \"Connect\" del escáner.",
+                        "Enchufa tu escáner OBD2 bajo el volante, pon el contacto en ON y elígelo de la lista. " +
+                            "Si no aparece, vincúlalo primero en el Bluetooth del teléfono (en un OBDLink, presiona su botón \"Connect\").",
                         style = MaterialTheme.typography.bodyMedium, color = TextMuted,
                     )
                     Spacer(Modifier.height(20.dp))

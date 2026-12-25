@@ -100,7 +100,7 @@ private fun NotConnected(state: UiState, onConnect: () -> Unit) {
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         EmptyState(
             title = if (state.phase == Phase.CONNECTING) "Conectando…" else "Sin datos en vivo",
-            body = if (state.phase == Phase.CONNECTING) state.message else "Conecta el escáner KW905 o inicia el modo demo para ver sensores y hacer pruebas.",
+            body = if (state.phase == Phase.CONNECTING) state.message else "Conecta tu escáner o prueba el modo demo para ver sensores y hacer pruebas.",
         )
         if (state.phase != Phase.CONNECTING) Button(onClick = onConnect) { Text("Conectar") }
     }

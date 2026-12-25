@@ -121,7 +121,7 @@ object ForecastEngine {
                     source = pf.causes.firstOrNull()?.source ?: PriceSource.LOCAL,
                 )
             }
-        if (input.analysis == null) notes += "Escanea el auto con el KW905 para sumar las fallas que tenga hoy."
+        if (input.analysis == null) notes += "Escanea el auto para sumar las fallas que tenga hoy."
 
         // Distribución: la proyección del backend manda; si no, la ficha del VIN
         val timingDrive = input.cloud?.timingDrive?.takeIf { it != "unknown" } ?: p.timingDrive
