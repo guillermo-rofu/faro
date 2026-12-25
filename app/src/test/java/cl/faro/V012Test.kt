@@ -70,3 +70,23 @@ class RobustReadTest {
         assertTrue("el escáner sigue vivo", elm.adapterAlive())
     }
 }
+
+class MitsubishiLikeTest {
+    /** Motor que contesta "servicio no soportado" a UDS y KWP, como el Montero, pero sí al OBD2 estándar. */
+    private class NoUdsEngine(val inner: cl.faro.obd.ObdTransport) : cl.faro.obd.ObdTransport by inner {
+        var header = 0x7DF
+        override suspend fun send(command: String, timeoutMs: Long): String {
+            if (command.startsWith("ATSH")) header = command.removePrefix("ATSH").trim().toInt(16)
+            if (header == 0x7E0 && (command.startsWith("19") || command.startsWith("18"))) return "7F ${command.take(2)} 11\r\r"
+            return inner.send(command, timeoutMs)
+        }
+    }
+
+    @Test fun leeLosCodigosDelMotorPorObd2SiNoHablaUds(): Unit = kotlinx.coroutines.runBlocking {
+        val t = NoUdsEngine(cl.faro.obd.SimulatedTransport(cl.faro.obd.SimulatedTransport.Scenario.MISFIRE, latencyMs = 0))
+        val elm = cl.faro.obd.Elm327(t).also { it.initialize() }
+        val ecm = elm.scanModules(listOf(0x7E0)) { _, _ -> }.first { it.requestId == 0x7E0 }
+        assertEquals("OBD2", ecm.protocol)
+        assertTrue(ecm.dtcs!!.any { it.code == "P0302" })
+    }
+}

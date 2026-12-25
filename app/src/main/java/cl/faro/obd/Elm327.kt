@@ -194,15 +194,25 @@ class Elm327(private val transport: ObdTransport) {
         var note = ""
         val raw = sendPatient("1902FF", 0x19)
         val b = ElmParser.allBytes(raw)
-        when {
-            Uds.positive(b, 0x19) -> dtcs = Uds.parseUdsDtcs(b)
-            else -> {
-                // Módulos antiguos hablan KWP2000: ReadDTCByStatus
-                val kraw = sendPatient("1802FF00", 0x18)
-                val kb = ElmParser.allBytes(kraw)
-                if (Uds.positive(kb, 0x18)) { protocol = "KWP2000"; dtcs = Uds.parseKwpDtcs(kb) }
-                else note = Uds.nrcText(Uds.negative(b, 0x19) ?: Uds.negative(kb, 0x18))
+        if (Uds.positive(b, 0x19)) {
+            dtcs = Uds.parseUdsDtcs(b)
+        } else {
+            // Módulos antiguos hablan KWP2000 (ReadDTCByStatus): se prueban las dos variantes más comunes, solo lectura
+            var kb = IntArray(0)
+            for (cmd in listOf("1802FF00", "1800FF00")) {
+                kb = ElmParser.allBytes(sendPatient(cmd, 0x18))
+                if (Uds.positive(kb, 0x18)) { protocol = "KWP2000"; dtcs = Uds.parseKwpDtcs(kb); break }
             }
+            if (dtcs == null && (req == 0x7E0 || req == 0x7E1 || req == 0x7E2)) {
+                // Motor y caja también contestan el diagnóstico OBD2 estándar (modos 03 y 07) pedido directo a ellos
+                val stored = runCatching { ElmParser.parseDtcs(transport.send("03", 4_000), 3, true) }.getOrNull()
+                val pending = runCatching { ElmParser.parseDtcs(transport.send("07", 4_000), 7, true) }.getOrNull()
+                if (stored != null || pending != null) {
+                    protocol = "OBD2"
+                    dtcs = (stored.orEmpty().map { ModuleDtc(it, 0, 0x08) } + pending.orEmpty().filter { it !in stored.orEmpty() }.map { ModuleDtc(it, 0, 0x04) })
+                }
+            }
+            if (dtcs == null) note = Uds.nrcText(Uds.negative(b, 0x19) ?: Uds.negative(kb, 0x18))
         }
         return EcuModule(req, resp, name, part, sw, protocol, dtcs, note)
     }

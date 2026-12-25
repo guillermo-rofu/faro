@@ -77,6 +77,8 @@ class SimulatedTransport(
             cmd == "1902FF" -> if (ecu.kwp) "7F 19 11\r\r" else "59 02 FF " + ecu.dtcs.joinToString(" ") { hex(*it) } + "\r\r"
             cmd == "1802FF00" -> if (!ecu.kwp) "7F 18 11\r\r" else "58 %02X ".format(ecu.dtcs.size) + ecu.dtcs.joinToString(" ") { hex(*it) } + "\r\r"
             cmd == "14FFFFFF" || cmd == "14FF00" -> { ecu.dtcs.clear(); "54\r\r" }
+            cmd == "03" && header == 0x7E0 -> dtcResponse(0x43, storedDtcs())
+            cmd == "07" && header == 0x7E0 -> dtcResponse(0x47, pendingDtcs())
             else -> "7F %s 11\r\r".format(cmd.take(2))
         }
     }

@@ -48,7 +48,7 @@ object Uds {
 
     fun nrcText(nrc: Int?): String = when (nrc) {
         null -> "El módulo no entregó sus códigos."
-        0x11 -> "Este módulo no permite leer códigos por diagnóstico genérico."
+        0x11 -> "Responde, pero no entrega sus códigos con los métodos genéricos (usa el protocolo propio de la marca)."
         0x12, 0x31 -> "El módulo no acepta el formato de lectura genérico."
         0x22 -> "El módulo no está listo (prueba con el motor apagado y contacto en ON)."
         0x33 -> "El módulo requiere acceso de seguridad del fabricante."
