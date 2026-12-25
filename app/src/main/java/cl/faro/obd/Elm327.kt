@@ -156,13 +156,30 @@ class Elm327(private val transport: ObdTransport) {
      * Solo usa servicios de LECTURA: TesterPresent (3E), ReadDataByIdentifier (22) y ReadDTCInformation (19/18).
      * Nunca entra en sesiones de programación, no desbloquea seguridad ni activa piezas.
      */
-    suspend fun scanModules(ids: List<Int> = DEFAULT_SCAN_IDS, onProgress: (Int, Int) -> Unit = { _, _ -> }): List<EcuModule> {
+    /** Lista de instalación del gateway VAG leída en el último escaneo (null si no es VAG o no respondió). */
+    var lastGateway: GatewayList? = null
+        private set
+
+    suspend fun scanModules(
+        ids: List<Int> = DEFAULT_SCAN_IDS,
+        vag: Boolean = false,
+        onProgress: (Int, Int) -> Unit = { _, _ -> },
+    ): List<EcuModule> {
         val found = mutableListOf<EcuModule>()
+        lastGateway = null
         try {
             for (cmd in listOf("ATH0", "ATAT0", "ATST 19", "ATFCSD 300000", "ATFCSM 1")) runCatching { transport.send(cmd, 1_000) }
+            var scanIds = ids
+            if (vag) {
+                // Grupo VW: el gateway sabe qué módulos tiene el auto; si lo dice, se pregunta solo a esos (mucho más rápido)
+                lastGateway = readVagGateway()
+                val listed = lastGateway?.let { g -> (g.present + g.coded).mapNotNull { Vag.requestFor(it) } }
+                scanIds = if (listed != null && listed.size >= 3) (listed + listOf(0x7E0, 0x7E1)).distinct().sorted() else Vag.SCAN_IDS
+            }
+            val ids = scanIds
             ids.forEachIndexed { i, req ->
                 onProgress(i, ids.size)
-                val resp = req + 8
+                val resp = if (vag) Vag.responseFor(req) else req + 8
                 target(req, resp)
                 val probe = runCatching { transport.send("3E00", 600) }.getOrDefault("")
                 val pb = ElmParser.allBytes(probe)
@@ -177,6 +194,20 @@ class Elm327(private val transport: ObdTransport) {
             restoreObd()
         }
         return found
+    }
+
+    /** Lee las tablas de la lista de instalación del gateway VAG (0x710 → 0x77A). Solo lectura (servicio 22). */
+    private suspend fun readVagGateway(): GatewayList? {
+        target(Vag.GATEWAY_REQ, Vag.responseFor(Vag.GATEWAY_REQ))
+        runCatching { transport.send("ATST 64", 800) }
+        val present = Vag.parseNodeTable(ElmParser.allBytes(sendPatient("22%04X".format(Vag.DID_PRESENT), 0x22)), Vag.DID_PRESENT)
+        val result = if (present == null) null else GatewayList(
+            present = present,
+            coded = Vag.parseNodeTable(ElmParser.allBytes(sendPatient("22%04X".format(Vag.DID_CODED), 0x22)), Vag.DID_CODED).orEmpty(),
+            faults = Vag.parseNodeTable(ElmParser.allBytes(sendPatient("22%04X".format(Vag.DID_FAULTS), 0x22)), Vag.DID_FAULTS).orEmpty(),
+        )
+        runCatching { transport.send("ATST 19", 800) }
+        return result
     }
 
     private suspend fun target(req: Int, resp: Int) {

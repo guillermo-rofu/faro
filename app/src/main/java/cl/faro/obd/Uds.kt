@@ -338,3 +338,71 @@ object Uds {
 
 /** Kilometraje leído del auto y de qué computador salió. */
 data class OdometerReading(val km: Int, val source: String)
+
+/**
+ * Lista de instalación del gateway del grupo Volkswagen (VW, Audi, Seat, Skoda, Cupra): qué módulos
+ * están codificados, cuáles responden en la red y cuáles tienen fallas guardadas. Se lee con 22 (solo lectura).
+ * Fuente del método: bri3d/mcd-diag-rs (licencia BSD-3), que lo dedujo de las bases de datos de diagnóstico de VW.
+ */
+data class GatewayList(
+    val present: Set<Int>,     // nodos que responden en la red (DID 2A26)
+    val coded: Set<Int>,       // nodos que el gateway espera encontrar (DID 04A3)
+    val faults: Set<Int>,      // nodos con fallas guardadas (DID 2A28)
+) {
+    /** Codificados pero sin responder: el clásico "sin comunicación" con un módulo. */
+    val missing: Set<Int> get() = if (coded.isEmpty()) emptySet() else coded - present
+    /** Responden pero nadie los codificó en el gateway (módulo agregado o cambiado). */
+    val uncoded: Set<Int> get() = if (coded.isEmpty()) emptySet() else present - coded
+
+    fun summary(): String = buildString {
+        append("El gateway ve ${present.size} módulos")
+        if (coded.isNotEmpty()) append(" y espera ${coded.size}")
+        append(".")
+        if (missing.isNotEmpty()) append(" No responden: ${missing.sorted().joinToString { Vag.label(it) }}.")
+        if (uncoded.isNotEmpty()) append(" Responden sin estar registrados: ${uncoded.sorted().joinToString { Vag.label(it) }}.")
+        if (faults.isNotEmpty()) append(" Con fallas guardadas: ${faults.sorted().joinToString { Vag.label(it) }}.")
+    }
+}
+
+object Vag {
+    const val GATEWAY_REQ = 0x710
+    const val DID_PRESENT = 0x2A26
+    const val DID_CODED = 0x04A3
+    const val DID_FAULTS = 0x2A28
+
+    private val WMI = setOf("WVW", "WV1", "WV2", "WVG", "WAU", "WA1", "WUA", "TRU", "VSS", "VSE", "TMB", "TMP", "3VW", "1VW", "9BW", "8AW", "AAV")
+
+    fun isVag(make: String?, vin: String?): Boolean {
+        val m = make.orEmpty().uppercase()
+        return listOf("VOLKSWAGEN", "VW", "AUDI", "SEAT", "SKODA", "ŠKODA", "CUPRA").any { m == it || m.startsWith("$it ") } ||
+            vin.orEmpty().uppercase().take(3) in WMI
+    }
+
+    /** En VAG la respuesta llega en pedido + 0x6A (0x710 → 0x77A), salvo la ventana OBD 7E0–7E7 (+8). */
+    fun responseFor(req: Int): Int = if (req in 0x7E0..0x7E7) req + 8 else req + 0x6A
+
+    /** Direcciones VAG con respuesta de 11 bits: 0x700–0x795 más la ventana OBD. */
+    val SCAN_IDS: List<Int> = (0x700..0x795).toList() + (0x7E0..0x7E7)
+
+    /** Número de nodo del gateway → dirección de pedido (solo las de 11 bits). */
+    fun requestFor(node: Int): Int? = when (node) {
+        in 0x76..0x7F -> 0x7E0 + (node - 0x76)
+        in 0x01..0x09, in 0xE0..0xF7 -> null                     // solo existen en 29 bits
+        else -> (0x700 + node).takeIf { responseFor(it) <= 0x7FF }
+    }
+
+    fun label(node: Int): String = requestFor(node)?.let { "%03X".format(it) } ?: "nodo %02X".format(node)
+
+    /**
+     * Tabla de nodos: 32 bytes = un bit por nodo (el bit 0 del byte 0 es el nodo 0);
+     * 256 bytes = un byte por nodo (distinto de 0 = sí). Otro largo: formato desconocido, null.
+     */
+    fun parseNodeTable(b: IntArray, did: Int): Set<Int>? {
+        val d = Uds.parseDidBytes(b, did) ?: return null
+        return when (d.size) {
+            32 -> (0 until 256).filter { n -> (d[n / 8] shr (n % 8)) and 1 == 1 }.toSet()
+            256 -> d.indices.filter { d[it] != 0 }.toSet()
+            else -> null
+        }
+    }
+}

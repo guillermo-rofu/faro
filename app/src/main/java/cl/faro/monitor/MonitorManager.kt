@@ -175,6 +175,8 @@ data class UiState(
     val symptoms: Set<String> = emptySet(),
     /** Datos propios de la marca (hoy Mitsubishi, desde OBDb). null = aún no se exploran o no aplica. */
     val brand: cl.faro.brand.BrandState? = null,
+    /** Lista de instalación del gateway (autos del grupo VW), del último escaneo de módulos. */
+    val gateway: cl.faro.obd.GatewayList? = null,
     /** Lo que el dueño escribió y lo que Faro entendió (IA o palabras clave). */
     val symptomsText: String = "",
     val triage: cl.faro.diagnosis.SymptomTriage? = null,
@@ -903,9 +905,13 @@ object MonitorManager {
         _state.update { it.copy(moduleScanning = true, moduleScanDone = 0, moduleScanTotal = cl.faro.obd.Elm327.DEFAULT_SCAN_IDS.size, modulesMessage = "") }
         requests.trySend { elm ->
             try {
-                val list = elm.scanModules { done, total -> _state.update { it.copy(moduleScanDone = done, moduleScanTotal = total) } }
+                val vag = cl.faro.obd.Vag.isVag(st.profile.make, st.vin ?: st.profile.vin)
+                val list = elm.scanModules(
+                    onProgress = { done, total -> _state.update { it.copy(moduleScanDone = done, moduleScanTotal = total) } },
+                    vag = vag,
+                )
                 _state.update {
-                    it.copy(modules = list, modulesMessage = if (list.isEmpty())
+                    it.copy(modules = list, gateway = elm.lastGateway, modulesMessage = if (list.isEmpty())
                         "Ningún módulo respondió al diagnóstico genérico. Prueba con el motor apagado y el contacto en ON; algunos autos protegen sus módulos detrás de un gateway." else "")
                 }
             } catch (e: Exception) {
@@ -988,6 +994,7 @@ object MonitorManager {
         val summary = cl.faro.diagnosis.ExpertSummary.build(input, st.analysis, st.selfTests, st.guidedResults, st.protocol, st.modules,
             st.symptoms.mapNotNull { cl.faro.diagnosis.Symptoms.byId(it)?.label }, st.symptomsText)
             .let { cl.faro.diagnosis.ExpertSummary.withBrand(it, st.brand) }
+            .let { cl.faro.diagnosis.ExpertSummary.withGateway(it, st.gateway) }
         val km = st.mileage(currentYear()).bestKm
         _state.update { it.copy(expertLoading = true, expertMessage = "") }
         scope.launch(Dispatchers.IO) {

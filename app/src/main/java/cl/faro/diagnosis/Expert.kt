@@ -53,6 +53,10 @@ data class ExpertOpinion(
  * Solo números y textos técnicos: sin VIN ni datos personales.
  */
 object ExpertSummary {
+    /** Autos del grupo VW: módulos que el gateway espera y no responden, o con fallas guardadas. */
+    fun withGateway(summary: JsonObject, g: cl.faro.obd.GatewayList?): JsonObject =
+        if (g == null) summary else JsonObject(summary + buildJsonObject { put("gatewayList", g.summary()) })
+
     /** Agrega los datos propios de la marca (OBDb) y lo que Faro concluyó de ellos. */
     fun withBrand(summary: JsonObject, brand: cl.faro.brand.BrandState?): JsonObject {
         if (brand == null || brand.values.isEmpty()) return summary
@@ -156,6 +160,7 @@ object ExpertSummary {
                 }
             }
         }
+        // Autos del grupo VW: lo que dice la lista de instalación del gateway se agrega en withGateway()
         // ¿Algún módulo tiene grabado el VIN de otro auto? (pieza usada, reemplazada o tablero cambiado)
         modules?.let { cl.faro.obd.Uds.vinCheck(it, null) }?.takeIf { it.hasIssue }?.let { put("moduleVinCheck", it.summary()) }
         // Otros módulos del auto (ABS, airbag, carrocería, transmisión…) con sus códigos

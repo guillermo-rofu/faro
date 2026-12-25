@@ -105,6 +105,20 @@ fun ModulesPanel(state: UiState) {
                     }
                 }
             }
+            state.gateway?.let { g ->
+                item {
+                    SectionCard(title = "Lista del gateway") {
+                        Text(
+                            g.summary(), style = MaterialTheme.typography.bodyMedium,
+                            color = if (g.missing.isNotEmpty()) Crit else if (g.faults.isNotEmpty()) Warn else Ok,
+                        )
+                        if (g.missing.isNotEmpty()) Text(
+                            "Un módulo que el gateway espera y no responde suele ser un fusible, un conector, un módulo desconectado o dañado.",
+                            style = MaterialTheme.typography.bodySmall, color = TextMuted, modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
+                }
+            }
             val vc = cl.faro.obd.Uds.vinCheck(modules, state.vin ?: state.profile.vin)
             if (vc.checked > 0 || vc.blank.isNotEmpty()) item {
                 SectionCard(title = "Identidad de los módulos") {

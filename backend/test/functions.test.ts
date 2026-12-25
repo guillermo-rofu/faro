@@ -700,3 +700,10 @@ test("mecánico experto: recibe los datos propios de la marca y sus conclusiones
   assert.ok(prompt.includes("118 °C"));
   assert.ok(prompt.includes("CONCLUSIONES DE FARO"));
 });
+
+test("mecánico experto: recibe la lista de instalación del gateway VW", async () => {
+  geminiReply = JSON.stringify({ summary: "ok", urgency: "baja", hypotheses: [] });
+  await expert.handler(post({ vehicle: montero2015, summary: { gatewayList: "El gateway ve 4 módulos y espera 5. No responden: 714." } }));
+  const prompt = seenBodies.filter((b) => b.includes("LISTA DE INSTALACIÓN DEL GATEWAY")).at(-1) ?? "";
+  assert.ok(prompt.includes("No responden: 714"));
+});
