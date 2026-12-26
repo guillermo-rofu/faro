@@ -148,10 +148,13 @@ fun LighthouseDial(
                 )
             }
             drawArc(track, DIAL_START, DIAL_SWEEP, false, topLeft, arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
-            if (fill.value > 0.005f) drawArc(
-                Brush.sweepGradient(listOf(arcColor.copy(alpha = 0.55f), arcColor, arcColor), center),
-                DIAL_START, DIAL_SWEEP * fill.value, false, topLeft, arcSize, style = Stroke(stroke, cap = StrokeCap.Round),
-            )
+            // el degradado se rota junto con el arco para que no haya un corte de color en las 3 en punto
+            if (fill.value > 0.005f) rotate(DIAL_START) {
+                drawArc(
+                    Brush.sweepGradient(0f to arcColor.copy(alpha = 0.55f), DIAL_SWEEP / 360f to arcColor, 1f to arcColor, center = center),
+                    0f, DIAL_SWEEP * fill.value, false, topLeft, arcSize, style = Stroke(stroke, cap = StrokeCap.Round),
+                )
+            }
             // el haz del faro
             if (glow > 0f && !reduce) rotate(beamAngle) {
                 drawArc(

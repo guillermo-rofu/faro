@@ -202,12 +202,6 @@ fun TodayScreen(
                     )
                 }
             }
-        } else if (story != null && story.light == Light.GREEN) item {
-            Spacer(Modifier.height(24.dp))
-            Text(
-                "No encontramos nada que reparar. Sigue con tus mantenciones normales; te avisaremos si algo empieza a cambiar.",
-                style = MaterialTheme.typography.bodyLarge, color = Ok,
-            )
         }
 
         // -------- cotizar
