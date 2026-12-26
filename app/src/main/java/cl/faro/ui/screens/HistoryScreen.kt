@@ -128,7 +128,7 @@ fun HistoryScreen(state: UiState) {
             Spacer(Modifier.height(20.dp))
             Text(
                 if (state.settings.shareData) "Las revisiones quedan en este teléfono y, si el auto entregó su VIN, también en el registro de Faro (sin datos personales)."
-                else "Las revisiones quedan guardadas en este teléfono. Para enviarlas al registro de Faro, activa \\"Compartir datos\\" en Mi auto.",
+                else "Las revisiones quedan guardadas en este teléfono. Para enviarlas al registro de Faro, activa \"Compartir datos\" en Mi auto.",
                 style = MaterialTheme.typography.bodySmall, color = TextMuted, modifier = Modifier.padding(horizontal = 20.dp),
             )
         }
