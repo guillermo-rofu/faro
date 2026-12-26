@@ -35,6 +35,7 @@ jobs:
   # Capturas de cada pantalla (tema noche y día) publicadas en la rama "screens", para revisar el diseño.
   screens:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: write
     steps:
@@ -47,7 +48,7 @@ jobs:
       - name: Dibujar las pantallas
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon recordRoborazziDebug -Pshots
+          timeout 20m ./gradlew --no-daemon recordRoborazziDebug -Pshots
       - name: Publicar en la rama "screens"
         if: always()
         run: |

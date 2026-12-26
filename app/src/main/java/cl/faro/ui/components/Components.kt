@@ -212,11 +212,14 @@ fun CarIllustration(
     zoneColor: Color = cl.faro.ui.theme.Warn,
 ) {
     // las zonas con problema laten suavemente para llamar la atención sin asustar
-    val pulse by androidx.compose.animation.core.rememberInfiniteTransition(label = "zonas").animateFloat(
-        initialValue = 0.25f, targetValue = 0.6f,
-        animationSpec = androidx.compose.animation.core.infiniteRepeatable(tween(1100), androidx.compose.animation.core.RepeatMode.Reverse),
-        label = "pulso",
-    )
+    // (solo si hay zonas y el teléfono no pidió quitar animaciones)
+    val pulse = if (zones.isNotEmpty() && !cl.faro.ui.theme.ThemeState.reduceMotion) {
+        androidx.compose.animation.core.rememberInfiniteTransition(label = "zonas").animateFloat(
+            initialValue = 0.25f, targetValue = 0.6f,
+            animationSpec = androidx.compose.animation.core.infiniteRepeatable(tween(1100), androidx.compose.animation.core.RepeatMode.Reverse),
+            label = "pulso",
+        ).value
+    } else 0.45f
     val g = remember(style) { cl.faro.vehicle.CarGeometry.of(style) }
     val paths = remember(g) {
         fun p(d: String) = PathParser().parsePathString(d).toPath()

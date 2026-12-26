@@ -105,9 +105,12 @@ fun LighthouseDial(
     }
     val shown = (fill.value * 100).toInt().coerceIn(0, 100)
     val arcColor by animateColorAsState(color, tween(600), label = "dialColor")
-    val beamAngle by rememberInfiniteTransition(label = "beam").animateFloat(
-        0f, 360f, infiniteRepeatable(tween(2600, easing = LinearEasing), RepeatMode.Restart), label = "beamAngle",
-    )
+    // el haz solo gira mientras lee (y si el teléfono no pidió quitar animaciones)
+    val beamAngle = if (scanning && !reduce) {
+        rememberInfiniteTransition(label = "beam").animateFloat(
+            0f, 360f, infiniteRepeatable(tween(2600, easing = LinearEasing), RepeatMode.Restart), label = "beamAngle",
+        ).value
+    } else 0f
     val glow by animateFloatAsState(if (scanning) 1f else 0f, tween(500), label = "glow")
     val track = Surface2
     val tick = Outline

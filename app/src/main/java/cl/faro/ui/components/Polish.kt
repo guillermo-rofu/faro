@@ -62,6 +62,7 @@ fun rememberTabListState(): LazyListState {
 private fun shimmerBrush(): Brush {
     val base = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f)
     val shine = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f)
+    if (cl.faro.ui.theme.ThemeState.reduceMotion) return Brush.linearGradient(listOf(base, base))
     val t by rememberInfiniteTransition(label = "shimmer").animateFloat(
         initialValue = -400f, targetValue = 1400f,
         animationSpec = infiniteRepeatable(tween(1300, easing = LinearEasing), RepeatMode.Restart), label = "x",
