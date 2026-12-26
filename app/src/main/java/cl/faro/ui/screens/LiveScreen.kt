@@ -63,42 +63,8 @@ private val priority = listOf(
     Sensor.INTAKE_TEMP, Sensor.OIL_TEMP, Sensor.MODULE_VOLTAGE, Sensor.FUEL_LEVEL,
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LiveScreen(state: UiState, onConnect: () -> Unit) {
-    var section by rememberSaveable { mutableIntStateOf(0) }
-    Column(Modifier.fillMaxSize()) {
-        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp)) {
-            Text("En vivo", style = MaterialTheme.typography.headlineMedium)
-            if (state.source.isNotBlank()) Text(state.source, style = MaterialTheme.typography.bodySmall, color = TextMuted)
-            if (state.adapterName.isNotBlank()) Text(
-                listOfNotNull(state.adapterName, if (state.adapterFast) "lectura rápida" else null,
-                    state.readsPerSecond.takeIf { it > 0 }?.let { "$it lecturas/s" }).joinToString(" · "),
-                style = MaterialTheme.typography.bodySmall, color = if (state.adapterFast) Ok else TextMuted,
-            )
-            Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
-                // la pestaña de la marca (Mitsubishi, Suzuki…) aparece solo cuando hay datos de fábrica para el auto
-                (listOf("Sensores", "Pruebas", "Módulos", "Cobertura") + listOfNotNull(state.brand?.brand?.ifBlank { "Marca" })).forEachIndexed { i, label ->
-                    FilterChip(selected = section == i, onClick = { section = i }, label = { Text(label) })
-                }
-            }
-        }
-        Box(Modifier.weight(1f)) {
-            when {
-                state.phase != Phase.MONITORING && state.live.isEmpty() -> NotConnected(state, onConnect)
-                section == 0 -> SensorsGrid(state)
-                section == 1 -> TestsPanel(state)
-                section == 2 -> ModulesPanel(state)
-                section == 4 && state.brand != null -> BrandPanel(state)
-                else -> CoveragePanel(state)
-            }
-        }
-    }
-}
-
-@Composable
-private fun NotConnected(state: UiState, onConnect: () -> Unit) {
+internal fun NotConnected(state: UiState, onConnect: () -> Unit) {
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         EmptyState(
             title = if (state.phase == Phase.CONNECTING) "Conectando…" else "Sin datos en vivo",
@@ -109,7 +75,7 @@ private fun NotConnected(state: UiState, onConnect: () -> Unit) {
 }
 
 @Composable
-private fun SensorsGrid(state: UiState) {
+internal fun SensorsGrid(state: UiState) {
     val ctx = LiveContext.from(state.live, state.ranges)
     val sensors = state.live.keys.sortedBy { s -> priority.indexOf(s).let { if (it < 0) 99 else it } }
 

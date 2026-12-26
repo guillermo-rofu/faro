@@ -23,6 +23,10 @@ data class HealthRecord(
     val metrics: Map<String, Double> = emptyMap(),
     /** Nota de cada sistema (nombre del sistema → 0..100). */
     val systems: Map<String, Int> = emptyMap(),
+    /** Kilometraje leído en esa sesión (si se pudo). */
+    val km: Int? = null,
+    /** Estado de la subida al registro: "ok", "off" (compartir apagado), "novin", "short", "fail" o "" (pendiente). */
+    val upload: String = "",
 )
 
 /** Preferencias del usuario. [shareData] es opt-in: nada se sube sin consentimiento explícito. */
@@ -63,6 +67,8 @@ data class CarRecord(
     val hasServiceHistory: Boolean = false,
     val history: List<HealthRecord> = emptyList(),
     val lastSeen: Long = 0,
+    /** Huella del auto (protocolo + sensores que entrega), para reconocerlo aunque no entregue el VIN. */
+    val fingerprint: String = "",
 ) {
     val isEmpty: Boolean get() = profile.vin.isBlank() && profile.model.isBlank() && history.isEmpty()
 
@@ -84,6 +90,7 @@ data class Garage(val cars: List<CarRecord> = emptyList(), val activeId: String 
     val active: CarRecord? get() = cars.firstOrNull { it.id == activeId } ?: cars.firstOrNull()
     fun upsert(c: CarRecord) = copy(cars = if (cars.any { it.id == c.id }) cars.map { if (it.id == c.id) c else it } else cars + c)
     fun byVin(vin: String) = cars.firstOrNull { it.profile.vin.equals(vin, ignoreCase = true) }
+    fun byFingerprint(fp: String) = cars.firstOrNull { fp.isNotBlank() && it.fingerprint == fp }
 }
 
 /** Persistencia local simple en archivos JSON (sin servidor, sin costo). */

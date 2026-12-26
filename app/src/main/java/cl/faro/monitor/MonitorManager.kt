@@ -219,6 +219,10 @@ object MonitorManager {
     private var store: Store? = null
     private val samples = ArrayDeque<Sample>()
     private var lastHistorySave = 0L
+    /** Inicio de la sesión actual (para reemplazar su registro en vez de sumar uno por minuto). */
+    @Volatile private var sessionStart = 0L
+    /** Huella del auto conectado en esta sesión. */
+    @Volatile private var sessionFingerprint = ""
     private val cloud = CloudClient(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_ANON_KEY)
     private val requestedPrices = mutableSetOf<String>()
     @Volatile private var families = FamilyCatalog(emptyList())
@@ -375,7 +379,13 @@ object MonitorManager {
 
     /** Respuesta a "¿qué auto conectaste?" cuando el auto no entrega VIN. */
     fun answerWhichCar(id: String?) {
-        if (id == null) addCar() else switchCar(id)
+        // Faro ya abrió una ficha nueva para este auto: "otro auto" la conserva; elegir uno del garaje la descarta
+        val current = activeRecord()
+        if (id != null && id != current?.id) {
+            switchCar(id)
+            if (current != null && current.history.isEmpty() && current.profile.vin.isBlank() && current.profile.model.isBlank()) deleteCar(current.id)
+            if (sessionFingerprint.isNotBlank()) persistActive { it.copy(fingerprint = sessionFingerprint) }
+        } else if (id == null && current == null) addCar()
         _state.update { it.copy(askWhichCar = false) }
     }
 
@@ -601,6 +611,24 @@ object MonitorManager {
         lookupVin(info.vin)
     }
 
+    /**
+     * El auto no entregó el VIN: se reconoce por su huella (protocolo + sensores). Nunca se guardan los datos
+     * de un auto en la ficha de otro: si la huella no calza con el auto activo, se busca en el garaje o se crea uno nuevo.
+     */
+    private fun identifyWithoutVin(fingerprint: String) {
+        val active = activeRecord()
+        val match = synchronized(this) { garage.byFingerprint(fingerprint) }
+        when {
+            match != null && match.id != active?.id -> switchCar(match.id)
+            match != null -> Unit                                       // es el mismo auto de siempre
+            active == null || active.isEmpty -> Unit                    // ficha vacía: se usa para este auto
+            else -> {
+                addCar()
+                _state.update { it.copy(askWhichCar = true) }           // se ofrece elegir si en verdad era otro del garaje
+            }
+        }
+    }
+
     /** VIN escrito a mano en la pantalla Vehículo: decodifica, guarda y busca su ficha. */
     fun searchVin(vin: String) {
         val info = VinDecoder.decode(vin, currentYear())
@@ -642,6 +670,8 @@ object MonitorManager {
 
     private suspend fun runSession(t: ObdTransport) {
         synchronized(samples) { samples.clear() }
+        sessionStart = System.currentTimeMillis()
+        lastHistorySave = 0L
         _state.update {
             it.copy(
                 phase = Phase.CONNECTING, message = "Conectando con ${t.description}…", source = t.description,
@@ -668,13 +698,13 @@ object MonitorManager {
             message("Leyendo VIN…")
             step("vin", StepStatus.ACTIVE)
             val vin = runCatching { elm.readVin() }.getOrNull()
-            step("vin", if (vin != null) StepStatus.DONE else StepStatus.SKIPPED, if (vin != null) "Lo reconocimos" else "No la entregó; usamos la ficha que tienes")
+                ?: if (!t.isSimulated) runCatching { elm.readVinUds() }.getOrNull() else null
+            step("vin", if (vin != null) StepStatus.DONE else StepStatus.SKIPPED, if (vin != null) "Lo reconocimos" else "No la entregó")
+            val fingerprint = "${elm.protocolDescription}|" + pids.sorted().joinToString(",") { "%02X".format(it) }
+            sessionFingerprint = if (t.isSimulated) "" else fingerprint
             if (vin != null) onVin(vin)
-            else if (!t.isSimulated) {
-                // Sin VIN no sabemos qué auto es: si hay dudas, se pregunta en vez de usar la ficha de otro
-                val st0 = _state.value
-                if (st0.cars.size > 1 || st0.profile.vin.isNotBlank()) _state.update { it.copy(askWhichCar = true) }
-            }
+            else if (!t.isSimulated) identifyWithoutVin(fingerprint)
+            if (!t.isSimulated) persistActive { it.copy(fingerprint = fingerprint) }
             _state.update {
                 it.copy(vin = vin, protocol = elm.protocolDescription, supported = sensors + Sensor.BATTERY_VOLTAGE,
                     supportedPids = pids, selfTests = null, selfTestsMessage = "", ecuInfo = null, permanentDtcs = emptyList(),
@@ -1131,7 +1161,15 @@ object MonitorManager {
     private fun uploadSession() {
         val st = _state.value
         val result = st.analysis ?: return
-        if (st.simulated || !st.settings.shareData || !cloud.enabled || result.sampleCount < 60) return
+        if (st.simulated) return
+        val why = when {
+            !st.settings.shareData -> "off"
+            !cloud.enabled -> "fail"
+            st.profile.vin.length != 17 -> "novin"
+            result.sampleCount < 20 -> "short"
+            else -> null
+        }
+        if (why != null) { markUpload(why); return }
         val snapshot = synchronized(samples) { samples.toList() }
         val input = AnalysisInput(snapshot, st.storedDtcs, st.pendingDtcs, st.monitor, st.profile, st.ranges)
         val mileage = st.mileage(currentYear())
@@ -1141,8 +1179,18 @@ object MonitorManager {
             else -> "unknown"
         }
         scope.launch(Dispatchers.IO) {
-            runCatching { cloud.ingest(st.profile, input, result, mileage.bestKm, source, BuildConfig.VERSION_NAME) }
+            val ok = runCatching { cloud.ingest(st.profile, input, result, mileage.bestKm, source, BuildConfig.VERSION_NAME) }.getOrDefault(false)
+            markUpload(if (ok) "ok" else "fail")
         }
+    }
+
+    /** Anota en el último registro de la sesión si se subió al registro (y si no, por qué). */
+    private fun markUpload(status: String) {
+        val h = _state.value.history
+        if (h.isEmpty() || sessionStart == 0L || h.last().timestamp < sessionStart) return
+        val list = h.dropLast(1) + h.last().copy(upload = status)
+        _state.update { it.copy(history = list) }
+        persistActive { it.copy(history = list) }
     }
 
     /** Historial guardado → puntos para las tendencias del diagnóstico. */
@@ -1153,7 +1201,8 @@ object MonitorManager {
     private fun saveHistory(result: AnalysisResult, input: AnalysisInput?, force: Boolean) {
         val now = System.currentTimeMillis()
         if (!force && now - lastHistorySave < HISTORY_INTERVAL_MS) return
-        if (result.sampleCount < 20) return
+        // al terminar se guarda siempre (aunque la sesión haya sido corta); durante la sesión, con datos suficientes
+        if (result.sampleCount < (if (force) 3 else 20)) return
         lastHistorySave = now
         val st = _state.value
         val rec = HealthRecord(
@@ -1167,10 +1216,15 @@ object MonitorManager {
             pending = st.pendingDtcs,
             metrics = input?.let { cl.faro.diagnosis.SessionMetrics.compute(it) }.orEmpty(),
             systems = result.health.bySystem.mapKeys { it.key.name },
+            km = st.mileage(currentYear()).bestKm,
         )
         if (st.simulated) return   // la demo no ensucia el historial de tu auto
-        val list = (st.history + rec).takeLast(Store.MAX_HISTORY)
+        // durante la sesión se reemplaza el registro de esta misma sesión en vez de sumar uno por minuto
+        val base = st.history.let { h -> if (h.isNotEmpty() && sessionStart > 0 && h.last().timestamp >= sessionStart) h.dropLast(1) else h }
+        val list = (base + rec).takeLast(Store.MAX_HISTORY)
         _state.update { it.copy(history = list) }
         persistActive { it.copy(history = list, lastSeen = now) }
     }
+
+
 }

@@ -405,6 +405,23 @@ class Elm327(private val transport: ObdTransport) {
 
     suspend fun readVin(): String? = ElmParser.parseVin(transport.send("0902", 4_000))
 
+    /**
+     * VIN por UDS (22 F190), para autos que no lo entregan por el modo 09 (muchos VW/Audi y autos nuevos).
+     * Prueba el motor, la caja y el gateway del grupo VW. Solo lectura.
+     */
+    suspend fun readVinUds(): String? {
+        if (!isCan) return null
+        return try {
+            for (cmd in listOf("ATH0", "ATAT0", "ATST 32", "ATFCSD 300000", "ATFCSM 1")) runCatching { transport.send(cmd, 1_000) }
+            listOf(0x7E0 to 0x7E8, 0x7E1 to 0x7E9, Vag.GATEWAY_REQ to Vag.responseFor(Vag.GATEWAY_REQ)).firstNotNullOfOrNull { (req, resp) ->
+                target(req, resp)
+                Uds.parseModuleVin(ElmParser.allBytes(sendPatient("22F190", 0x22)))?.takeIf { it.length == 17 }
+            }
+        } finally {
+            restoreObd()
+        }
+    }
+
     suspend fun readStoredDtcs(): List<String> = ElmParser.parseDtcs(transport.send("03", 4_000), 3, isCan)
 
     suspend fun readPendingDtcs(): List<String> = ElmParser.parseDtcs(transport.send("07", 4_000), 7, isCan)

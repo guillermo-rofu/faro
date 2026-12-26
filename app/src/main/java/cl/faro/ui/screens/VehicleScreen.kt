@@ -86,16 +86,11 @@ fun VehicleScreen(state: UiState) {
 
     LazyColumn(state = rememberTabListState(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item {
-            Column {
-                Text("Vehículo", style = MaterialTheme.typography.headlineMedium)
-                Text(
-                    "El VIN define marca y año; con la cilindrada y el combustible la app ajusta los rangos normales de cada sensor.",
-                    style = MaterialTheme.typography.bodySmall, color = TextMuted,
-                )
-            }
+            Text(
+                "El VIN define marca y año; con la cilindrada y el combustible Faro ajusta los rangos normales de cada sensor.",
+                style = MaterialTheme.typography.bodyMedium, color = TextMuted,
+            )
         }
-        item { WhichCarBanner(state) }
-        item { GarageCard(state) }
         item { Column {
             CarIllustration(
                 BodyStyle.fromCode(p.bodyStyle),

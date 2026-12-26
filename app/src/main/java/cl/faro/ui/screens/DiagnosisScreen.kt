@@ -63,7 +63,7 @@ fun DiagnosisScreen(state: UiState) {
         item {
             Column {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Diagnóstico", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
+                    Text("Hallazgos, códigos y costos", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
                     FilledTonalButton(
                         enabled = a != null,
                         onClick = {
@@ -92,12 +92,10 @@ fun DiagnosisScreen(state: UiState) {
                 )
             }
         }
-        if (a != null) item { PlainCard(a, maxItems = 10) }
         if (state.monitor != null || state.storedDtcs.isNotEmpty() || state.pendingDtcs.isNotEmpty()) {
             item { CodesCard(state) }
         }
         if (a != null) item { ExpertCard(state) }
-        if (a != null) item { QuotesCard(state) }
         when {
             a == null -> item { EmptyState("Aún no hay análisis", "Conecta el escáner o inicia el modo demo. El primer resultado aparece en segundos y mejora a medida que manejas.") }
             a.findings.isEmpty() -> item {
