@@ -148,7 +148,11 @@ fun AppRoot() {
     // tocar la pestaña en la que ya estás te devuelve arriba
     var scrollTop by remember { mutableIntStateOf(0) }
     if (!state.settings.onboarded) {
-        cl.faro.ui.screens.OnboardingScreen(onDone = { MonitorManager.updateSettings { it.copy(onboarded = true) } })
+        cl.faro.ui.screens.OnboardingScreen(
+            onDone = { MonitorManager.updateSettings { it.copy(onboarded = true) } },
+            shareData = state.settings.shareData,
+            onShareData = { v -> MonitorManager.updateSettings { it.copy(shareData = v) } },
+        )
         return
     }
     // "atrás" en otra pestaña vuelve a Hoy en vez de cerrar la app

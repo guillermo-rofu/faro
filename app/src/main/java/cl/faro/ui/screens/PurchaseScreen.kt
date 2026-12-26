@@ -148,7 +148,7 @@ fun PurchaseScreen(state: UiState, onConnect: () -> Unit) {
                 }
             }
         }
-        // piezas con el VIN de otro auto (requiere el escaneo de módulos en En vivo → Módulos)
+        // piezas con el VIN de otro auto (requiere el escaneo de módulos en Técnico → Módulos)
         state.modules?.let { cl.faro.obd.Uds.vinCheck(it, state.vin ?: state.profile.vin) }?.let { vc ->
             if (vc.hasIssue) item {
                 SectionCard(title = "Alerta: módulos con otro VIN") {
@@ -166,7 +166,7 @@ fun PurchaseScreen(state: UiState, onConnect: () -> Unit) {
         } ?: item {
             SectionCard(title = "Identidad de los módulos") {
                 Text(
-                    "Escanea los módulos (En vivo → Módulos) para revisar que las piezas electrónicas no vengan de otro auto.",
+                    "Escanea los módulos (Técnico → Módulos) para revisar que las piezas electrónicas no vengan de otro auto.",
                     style = MaterialTheme.typography.bodySmall, color = TextMuted,
                 )
             }

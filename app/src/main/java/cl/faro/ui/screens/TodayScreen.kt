@@ -110,7 +110,7 @@ fun TodayScreen(
         state.phase == Phase.CONNECTING -> "Conectando"
         scanning -> "Leyendo tu auto"
         story != null -> story.light.label
-        last != null -> "Última revisión · ${ago(last.timestamp)}"
+        last != null -> "Tu última nota"
         else -> "Sin revisar"
     }
 
@@ -130,7 +130,8 @@ fun TodayScreen(
                     text = when {
                         story != null -> story.headline
                         scanning -> "Estamos revisando tu auto"
-                        last != null -> last.topIssue?.let { "Lo último: ${plain(it).replaceFirstChar { c -> c.lowercase() }}" } ?: last.label
+                        last != null -> last.topIssue?.let { "Lo último: ${plain(it).replaceFirstChar { c -> c.lowercase() }}" }
+                            ?: last.label.ifBlank { "Sin novedades en la última revisión" }
                         else -> "¿Cómo está tu auto?"
                     },
                     style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center,
@@ -141,7 +142,7 @@ fun TodayScreen(
                     text = when {
                         story != null -> report?.detail ?: ""
                         scanning -> "Deja el contacto en ON. En un par de minutos te contamos qué encontramos."
-                        last != null -> "Conecta el escáner para una revisión de hoy."
+                        last != null -> "Revisado ${ago(last.timestamp)}. Conecta el escáner para una revisión de hoy."
                         else -> "Enchufa el escáner bajo el volante, pon el contacto en ON y toca Revisar."
                     },
                     style = MaterialTheme.typography.bodyLarge, color = TextMuted, textAlign = TextAlign.Center,

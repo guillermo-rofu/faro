@@ -54,7 +54,7 @@ private const val PAGES = 3
 
 /** Primer uso: qué es Faro, cómo se enchufa y por qué pedimos permisos. Se muestra una sola vez. */
 @Composable
-fun OnboardingScreen(onDone: () -> Unit) {
+fun OnboardingScreen(onDone: () -> Unit, shareData: Boolean = false, onShareData: (Boolean) -> Unit = {}) {
     val pager = rememberPagerState { PAGES }
     val scope = rememberCoroutineScope()
     val askPermissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { onDone() }
@@ -77,7 +77,7 @@ fun OnboardingScreen(onDone: () -> Unit) {
                     title = "Enchufa y conecta",
                     body = "Enchufa el escáner bajo el volante, pon el contacto en ON y toca Conectar. En dos minutos tienes el resultado.",
                 )
-                else -> PermissionsPage()
+                else -> PermissionsPage(shareData, onShareData)
             }
         }
         Row(Modifier.fillMaxWidth().padding(vertical = 20.dp), horizontalArrangement = Arrangement.Center) {
@@ -108,22 +108,32 @@ private fun Page(art: @Composable () -> Unit, title: String, body: String) {
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         art()
         Spacer(Modifier.height(36.dp))
-        Text(title, fontSize = 30.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+        Text(title, style = MaterialTheme.typography.headlineLarge, textAlign = TextAlign.Center)
         Spacer(Modifier.height(14.dp))
         Text(body, style = MaterialTheme.typography.bodyLarge, color = TextMuted, textAlign = TextAlign.Center)
     }
 }
 
 @Composable
-private fun PermissionsPage() {
+private fun PermissionsPage(shareData: Boolean, onShareData: (Boolean) -> Unit) {
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
-        Text("Antes de empezar", fontSize = 30.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold)
+        Text("Antes de empezar", style = MaterialTheme.typography.headlineLarge)
         Spacer(Modifier.height(8.dp))
         Text("Faro te pedirá dos permisos. Esto es para qué sirven:", style = MaterialTheme.typography.bodyLarge, color = TextMuted)
         Spacer(Modifier.height(24.dp))
         Reason(Icons.Rounded.Bluetooth, "Dispositivos cercanos", "Para hablar con el escáner por Bluetooth.")
         Reason(Icons.Rounded.Notifications, "Notificaciones", "Para avisarte si algo cambia mientras manejas.")
         Reason(Icons.Rounded.Lock, "Tus datos son tuyos", "Se quedan en tu teléfono, salvo que tú decidas compartirlos.")
+        Row(Modifier.fillMaxWidth().padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Ayudar a mejorar Faro", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Enviar las revisiones sin datos personales (el VIN va cifrado) para que los diagnósticos aprendan de autos como el tuyo.",
+                    style = MaterialTheme.typography.bodySmall, color = TextMuted,
+                )
+            }
+            androidx.compose.material3.Switch(checked = shareData, onCheckedChange = onShareData, modifier = Modifier.padding(start = 12.dp))
+        }
     }
 }
 

@@ -98,7 +98,7 @@ fun ExpertCard(state: UiState) {
         Section("Normal para este modelo", o.normalForModel)
         Section("Revisiones recomendadas", o.checks)
         if (o.suggestedTests.isNotEmpty()) {
-            Section("Pruebas guiadas que ayudarían (En vivo → Pruebas)", o.suggestedTests.mapNotNull { GuidedTests.byId(it)?.title })
+            Section("Pruebas guiadas que ayudarían (Técnico → Pruebas)", o.suggestedTests.mapNotNull { GuidedTests.byId(it)?.title })
         }
         Section("Datos que faltaron", o.dataGaps)
         Spacer(Modifier.height(8.dp))

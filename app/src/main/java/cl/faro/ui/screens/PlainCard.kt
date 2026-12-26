@@ -46,7 +46,7 @@ fun PlainCard(a: AnalysisResult, maxItems: Int = 3) {
             }
         }
         if (r.items.size > maxItems) {
-            Text("Y ${r.items.size - maxItems} más en la pestaña Diagnóstico.", style = MaterialTheme.typography.bodySmall, color = TextMuted, modifier = Modifier.padding(top = 8.dp))
+            Text("Y ${r.items.size - maxItems} más en Técnico → Diagnóstico.", style = MaterialTheme.typography.bodySmall, color = TextMuted, modifier = Modifier.padding(top = 8.dp))
         }
         r.future.take(2).forEach {
             Text("A futuro: ${it.title}.", style = MaterialTheme.typography.bodySmall, color = TextMuted, modifier = Modifier.padding(top = 8.dp))
