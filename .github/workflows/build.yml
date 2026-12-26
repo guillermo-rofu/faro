@@ -9,6 +9,8 @@ on:
 jobs:
   android:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -31,6 +33,18 @@ jobs:
         with:
           name: faro-debug-apk
           path: app/build/outputs/apk/debug/*.apk
+      # Cada versión queda en "Releases" con un enlace fijo que se abre desde el teléfono:
+      # https://github.com/<dueño>/faro/releases/latest/download/faro.apk
+      - name: Publicar el APK en Releases
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          V=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
+          cp app/build/outputs/apk/debug/*.apk faro.apk
+          gh release view "v$V" >/dev/null 2>&1 || gh release create "v$V" --title "Faro $V" --latest \
+            --notes "Para instalar: abre faro.apk desde el teléfono. Se instala encima de la versión anterior."
+          gh release upload "v$V" faro.apk --clobber
 
   # Capturas de cada pantalla (tema noche y día) publicadas en la rama "screens", para revisar el diseño.
   screens:
