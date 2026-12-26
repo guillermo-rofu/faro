@@ -155,4 +155,31 @@ class ScreensShotTest {
         val s = demo(Scenario.MISFIRE)
         shot("06-tecnico-diagnostico", 3, s) { TechScreen(s, {}) }
     }
+
+    @Test fun sensores() {
+        val s = demo(Scenario.MISFIRE)
+        shot("07-tecnico-sensores", 3, s) { TechScreen(s, {}, initialSection = 1) }
+    }
+
+    @Test fun comprar() {
+        val s = demo(Scenario.CATALYST)
+        shot("08-comprar", 2, s) { cl.faro.ui.screens.PurchaseScreen(s, onConnect = {}) }
+    }
+
+    @Test fun miAuto() {
+        val s = demo(Scenario.HEALTHY, Phase.IDLE)
+        for (dark in listOf(true, false)) {
+            ThemeState.mode = if (dark) ThemeMode.DARK else ThemeMode.LIGHT
+            ThemeState.reduceMotion = true
+            captureRoboImage("build/screens/09-mi-auto-${if (dark) "noche" else "dia"}.png") { FaroTheme { cl.faro.ui.screens.MyCarScreen(s, onBack = {}) } }
+        }
+    }
+
+    @Test fun bienvenida() {
+        for (dark in listOf(true, false)) {
+            ThemeState.mode = if (dark) ThemeMode.DARK else ThemeMode.LIGHT
+            ThemeState.reduceMotion = true
+            captureRoboImage("build/screens/10-bienvenida-${if (dark) "noche" else "dia"}.png") { FaroTheme { cl.faro.ui.screens.OnboardingScreen(onDone = {}) } }
+        }
+    }
 }

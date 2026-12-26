@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -168,7 +169,10 @@ fun TodayScreen(
         // -------- qué hacer ahora
         if (story != null && story.light != Light.GREEN && story.advice.isNotBlank()) item {
             Spacer(Modifier.height(28.dp))
-            AdviceBlock(plain(story.advice), lightColor(story.light), a?.nextRepair?.cost?.let { CostEstimator.formatRange(it) })
+            val cost = a?.nextRepair?.cost?.let { CostEstimator.formatRange(it) }
+            // si el costo va destacado abajo, se quita la frase del consejo que lo repite
+            val advice = plain(story.advice).let { t -> if (cost == null) t else t.split(Regex("(?<=\\.)\\s+")).filterNot { "$" in it }.joinToString(" ").ifBlank { t } }
+            AdviceBlock(advice, lightColor(story.light), cost)
         }
 
         // -------- lo que viene
@@ -250,7 +254,7 @@ private fun LiveStrip(state: UiState, onStop: () -> Unit) {
             Text(
                 listOfNotNull(
                     "${state.supported.size} datos",
-                    state.readsPerSecond.takeIf { it > 0 }?.let { "$it lecturas por segundo" },
+                    state.readsPerSecond.takeIf { it > 0 }?.let { "$it lecturas/s" },
                 ).joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall, color = TextMuted,
             )
@@ -263,8 +267,9 @@ private fun LiveStrip(state: UiState, onStop: () -> Unit) {
 @Composable
 private fun AdviceBlock(advice: String, color: Color, cost: String?) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(color.copy(alpha = 0.10f))
-            .drawBehind { drawRect(color, size = androidx.compose.ui.geometry.Size(5.dp.toPx(), size.height)) },
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Surface1)
+            .border(1.dp, Outline.copy(alpha = 0.6f), RoundedCornerShape(22.dp))
+            .drawBehind { drawRect(color, size = androidx.compose.ui.geometry.Size(6.dp.toPx(), size.height)) },
     ) {
         Column(Modifier.weight(1f).padding(start = 24.dp, end = 20.dp, top = 20.dp, bottom = 20.dp)) {
             Text("Qué hacer ahora", style = MaterialTheme.typography.labelLarge, color = color)

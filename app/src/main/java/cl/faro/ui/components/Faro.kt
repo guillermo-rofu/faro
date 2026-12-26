@@ -53,6 +53,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -117,7 +118,11 @@ fun LighthouseDial(
     val beam = Beam
 
     Box(
-        modifier.size(size).semantics { contentDescription = if (score != null) "Salud del auto: $score de 100. $caption" else caption },
+        modifier
+            // el arco abre hacia abajo: el último 15% del cuadrado queda vacío, así que se ocupa menos alto
+            .layout { m, c -> val p = m.measure(c); layout(p.width, (p.height * 0.86f).toInt()) { p.place(0, 0) } }
+            .size(size)
+            .semantics { contentDescription = if (score != null) "Salud del auto: $score de 100. $caption" else caption },
         contentAlignment = Alignment.Center,
     ) {
         Canvas(Modifier.fillMaxSize()) {
@@ -159,10 +164,8 @@ fun LighthouseDial(
             }
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                if (score == null) "–" else "$shown",
-                style = FaroType.score, color = if (score == null) TextMuted else TextPrimary,
-            )
+            if (score == null) FaroMark(Modifier.width(size * 0.34f).height(size * 0.21f), color = TextMuted)
+            else Text("$shown", style = FaroType.score, color = TextPrimary)
             Spacer(Modifier.height(4.dp))
             Text(
                 caption, style = MaterialTheme.typography.labelLarge, color = if (score == null) TextMuted else arcColor,

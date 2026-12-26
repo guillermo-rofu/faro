@@ -200,7 +200,10 @@ private fun schemeOf(p: FaroPalette) = (if (p.dark) darkColorScheme() else light
 
 @Composable
 fun FaroTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = schemeOf(ThemeState.palette), typography = typography, content = content)
+    MaterialTheme(colorScheme = schemeOf(ThemeState.palette), typography = typography) {
+        // el color de texto por defecto es el del tema en TODAS las pantallas (también en las que se abren encima)
+        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides ThemeState.palette.text, content = content)
+    }
 }
 
 fun severityColor(s: Severity): Color = when (s) {

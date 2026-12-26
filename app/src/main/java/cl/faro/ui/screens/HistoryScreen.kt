@@ -169,7 +169,7 @@ private fun SessionRow(r: HealthRecord) {
         Column(Modifier.weight(1f)) {
             Text(date(r.timestamp), style = MaterialTheme.typography.titleMedium)
             Text(
-                r.topIssue?.let { plain(it) } ?: r.label,
+                r.topIssue?.let { plain(it) } ?: r.label.ifBlank { "Sin novedades" },
                 style = MaterialTheme.typography.bodyMedium, color = TextMuted, maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
             Spacer(Modifier.height(6.dp))

@@ -23,7 +23,6 @@ import androidx.compose.ui.unit.dp
 import cl.faro.monitor.Phase
 import cl.faro.monitor.UiState
 import cl.faro.ui.components.SegmentedTabs
-import cl.faro.ui.theme.Ok
 import cl.faro.ui.theme.TextMuted
 
 /**
@@ -31,10 +30,10 @@ import cl.faro.ui.theme.TextMuted
  * Así "Hoy" queda en palabras simples y quien quiere el detalle lo encuentra completo aquí.
  */
 @Composable
-fun TechScreen(state: UiState, onConnect: () -> Unit) {
+fun TechScreen(state: UiState, onConnect: () -> Unit, initialSection: Int = 0) {
     val sections = listOf("Diagnóstico", "Sensores", "Pruebas", "Módulos") +
         listOfNotNull(state.brand?.brand?.ifBlank { "Marca" }) + "Cobertura"
-    var section by rememberSaveable { mutableIntStateOf(0) }
+    var section by rememberSaveable { mutableIntStateOf(initialSection) }
     if (section >= sections.size) section = 0
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp)) {
@@ -47,7 +46,7 @@ fun TechScreen(state: UiState, onConnect: () -> Unit) {
             ).joinToString(" · ")
             Text(
                 line.ifBlank { "Para mecánicos y curiosos: lo que el auto entrega, tal cual." },
-                style = MaterialTheme.typography.bodySmall, color = if (state.adapterFast) Ok else TextMuted,
+                style = MaterialTheme.typography.bodySmall, color = TextMuted,
             )
         }
         Spacer(Modifier.height(12.dp))
