@@ -32,6 +32,34 @@ jobs:
           name: faro-debug-apk
           path: app/build/outputs/apk/debug/*.apk
 
+  # Capturas de cada pantalla (tema noche y día) publicadas en la rama "screens", para revisar el diseño.
+  screens:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Dibujar las pantallas
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon recordRoborazziDebug -Pshots
+      - name: Publicar en la rama "screens"
+        if: always()
+        run: |
+          mkdir -p /tmp/shots
+          cp app/build/screens/*.png /tmp/shots/ 2>/dev/null || true
+          find app/build -path '*test-results*' -name '*.xml' -exec cp {} /tmp/shots/ \; 2>/dev/null || true
+          cd /tmp/shots
+          git init -q && git checkout -q -b screens
+          git add -A
+          git -c user.name="faro-bot" -c user.email="faro-bot@users.noreply.github.com" commit -qm "Capturas de ${GITHUB_SHA::7}" || exit 0
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" screens
+
   backend:
     runs-on: ubuntu-latest
     steps:

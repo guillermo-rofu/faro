@@ -5,6 +5,8 @@ plugins {
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
     id("org.jetbrains.kotlin.plugin.serialization")
+    // capturas de pantalla en la nube (Robolectric + Roborazzi) para revisar el diseño en cada versión
+    id("io.github.takahirom.roborazzi")
 }
 
 // Configuración del backend (no se sube al repositorio): local.properties
@@ -60,6 +62,17 @@ android {
         compose = true
         buildConfig = true
     }
+    testOptions {
+        unitTests {
+            isIncludeAndroidResources = true
+            all { t ->
+                // las capturas corren solo cuando se piden (-Pshots), para no alargar la compilación normal
+                if (!project.hasProperty("shots")) t.filter.excludeTestsMatching("cl.faro.screens.*")
+                else t.filter.includeTestsMatching("cl.faro.screens.*")
+                t.systemProperty("robolectric.pixelCopyRenderMode", "hardware")
+            }
+        }
+    }
 }
 
 dependencies {
@@ -81,4 +94,10 @@ dependencies {
     debugImplementation("androidx.compose.ui:ui-tooling")
 
     testImplementation("junit:junit:4.13.2")
+    testImplementation(composeBom)
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    testImplementation("org.robolectric:robolectric:4.14.1")
+    testImplementation("io.github.takahirom.roborazzi:roborazzi:1.32.2")
+    testImplementation("io.github.takahirom.roborazzi:roborazzi-compose:1.32.2")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
 }

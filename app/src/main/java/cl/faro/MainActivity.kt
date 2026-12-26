@@ -101,6 +101,10 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         ThemeState.systemDark =
             (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+        // "Quitar animaciones" del teléfono (accesibilidad): sin barridos del faro ni conteos animados
+        ThemeState.reduceMotion = runCatching {
+            android.provider.Settings.Global.getFloat(contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+        }.getOrDefault(false)
         applySystemBars(ThemeState.palette.dark)
         setContent {
             // íconos de las barras del sistema claros u oscuros según el tema elegido en Faro (no el del teléfono)
